@@ -1,50 +1,103 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+# 課堂搶答系統 Constitution
 
-## Core Principles
+## 核心原則
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### 原則 1：圖表生成 (Diagram Generation)
+名稱：PlantUML 設計優先 (Design-First with PlantUML)
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+規則：
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+**規格制定階段 (Specification Phase)**：
+在 speckit.specify 階段，必須使用 PlantUML 語法生成組件圖 (Component diagram)、類別圖 (Class diagram) 和時序圖 (Sequence diagram)。這些圖表檔案 (.puml) 必須儲存在 ./diagrams/ 目錄中。
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+**產物生成 (Artifact Generation)**：
+檔案建立後，必須使用 PlantUML CLI (java -jar plantuml.jar "./diagrams/*.puml") 將所有 .puml 檔案轉換為 PNG 圖片，且輸出的圖片必須儲存在相同的目錄中。
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+**規劃階段 (Planning Phase)**：
+speckit.plan 階段必須將這些圖表作為主要藍圖，用以生成應用程式的架構與組件。
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+**實作階段 (Implementation Phase)**：
+在 speckit.implement 階段完成程式碼生成後，必須執行驗證步驟，以確保最終的程式碼與圖表完全一致。
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+### 原則 2：輸入驗證與錯誤訊息
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+所有功能 MUST 實作輸入驗證，且不得僅做前端畫面檢查：
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+- 每個輸入欄位 MUST 在前端與後端均進行驗證，驗證規則與資料必須在後端可驗證。
+- 驗證失敗時 MUST 回傳清楚的繁體中文錯誤訊息，說明錯誤原因與修正方式。
+- 錯誤訊息 MUST NOT 洩漏系統內部資訊（如堆疊追蹤、資料庫結構）。
+- 所有 API 端點 MUST 在伺服器端驗證輸入資料型別、範圍與格式。
 
-## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
+### 原則 3：機敏資料保護
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+機敏資料（如 API 金鑰、資料庫連線字串、Session 密鑰）的處理規則：
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+- 機敏資料 MUST 只存放於環境變數，絕不得寫入程式碼、文件或 log 檔案。
+- 專案 MUST 提供不含真實值的範例設定檔（如 `.env.example`），並列出所有必要的環境變數名稱與說明。
+- `.env` 等含有真實值的設定檔 MUST NOT 加入版本控制（MUST 列入 `.gitignore`）。
+- 程式碼、文件與 log 中出現機敏資料時 MUST 視為嚴重違規，需立即修正。
+
+### 原則 4：動態解析外部資料
+
+匯入與匯出外部資料（如 Guided Notes 學習單）的規則：
+
+- MUST NOT 寫死題目或答案的儲存格位置。
+- 題目數量與答案位置 MUST 由程式依文件內容動態判斷。
+- 若文件格式不符預期，MUST 回傳清楚的錯誤訊息，說明預期格式與實際格式的差異。
+- 匯入前 MUST 驗證資料完整性，確認必要欄位存在且資料型別正確。
+
+### 原則 5：測試覆蓋與結果誠信
+
+每個功能的測試要求：
+
+- 每個功能 MUST 至少包含一個正常案例（happy path）與一個邊界案例（edge case）測試。
+- MUST NOT 偽造測試結果，所有測試 MUST 在真實環境下執行並回報實際結果。
+- 功能完成後 MUST 回報測試指令與執行結果（包含通過數量與失敗原因）。
+- 關鍵流程（如搶答觸發、教師結束搶答、計分）MUST 列出人工驗證步驟，說明如何手動確認功能正確。
+
+### 原則 6：一致性
+
+程式碼、文件與圖表必須保持一致：
+
+- 程式碼中的類別名稱、方法名稱、API 路由 MUST 與設計圖表（UML）中的命名一致。
+- 文件（README、API 說明）MUST 與實際程式碼行為一致，不得有過時或矛盾的描述。
+- 若圖表或文件與程式碼不一致，MUST 在修正後同步更新所有相關文件。
+- 外部套件 MUST 在文件中標示套件名稱、版本、來源（如 npm、PyPI）與授權（如 MIT、Apache-2.0）。
+
+### 原則 7：語言一致性
+
+介面、程式碼與文件的語言規範：
+
+- 介面文字（按鈕、標籤、提示、錯誤訊息）MUST 一律使用繁體中文。
+- 程式碼註解 MUST 一律使用繁體中文。
+- 文件（README、設計文件、API 說明）MUST 一律使用繁體中文。
+- 變數名稱、函式名稱、類別名稱可使用英文，但對應的說明文字 MUST 使用繁體中文。
+
+## 安全與品質規範
+
+本節規範課堂搶答系統的安全性與品質基線，以確保系統穩健且可維護。
+
+- 未授權的存取 MUST 被拒絕，並回傳清楚的錯誤訊息，不得洩漏敏感資訊。
+- 搶答邏輯（判斷第一名、計分）MUST 在伺服器端執行，不得由前端單方面決定結果。
+- 前端傳送至後端的資料 MUST 在後端再次驗證，不得信任前端的驗證結果。
+- 外部套件版本 MUST 明確指定，不得使用 `*` 或 `latest` 等不固定版本。
+
+## 開發工作流程
+
+本節描述課堂搶答系統的開發流程規範。
+
+- 每個功能 MUST 依照 speckit 工作流程（specify → clarify → plan → tasks → analyze → implement → converge）依序完成。
+- 實作前 MUST 先完成 PlantUML 圖表（依原則 1），圖表經確認後方可開始實作。
+- 每次提交（commit）前 MUST 確認所有現有測試通過，且本次變更已補充對應測試。
+- API 介面變更 MUST 同步更新文件，並在 commit message 中說明變更原因。
+- 功能完成後 MUST 執行完整測試套件，並回報測試指令與結果，同時列出人工驗證步驟。
+
+## 治理
+
+- 本 Constitution 是本專案的最高治理文件，所有開發決策 MUST 符合本文規範。
+- 修改本 Constitution 時 MUST 更新版本號（依語意化版本規則）與 `最後修訂日期`。
+- 新增或修改原則屬於 MINOR 版本變更；澄清措辭或修正錯字屬於 PATCH 版本變更；移除或根本重定義原則屬於 MAJOR 版本變更。
+- 每次 Code Review MUST 確認本次變更符合 Constitution 中的相關原則。
+- 若發現原則衝突或不明確，MUST 先修訂 Constitution，再繼續實作。
+
+**版本**：1.0.0 | **批准日期**：2026-11-27 | **最後修訂**：2026-11-27
