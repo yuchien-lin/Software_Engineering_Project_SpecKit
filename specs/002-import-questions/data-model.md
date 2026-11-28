@@ -64,16 +64,16 @@ CLOSED ──[教師開始]──▶ OPEN ──[教師停止]──▶ FINISHED
 由 `worksheetParser` 解析後產出，直接寫入上方 store：
 
 ```
-ParsedWorksheet = {
-  worksheetId: String,
-  questions:   ParsedQuestion[]
-}
+// parseWorksheet({ spreadsheetId, sheetsClient }) 回傳：
+ParsedQuestion[]
 
 ParsedQuestion = {
   questionNumber: String,
   answerCells: AnswerCell[]
 }
 ```
+
+> **實作說明**：`parseWorksheet` 直接回傳 `ParsedQuestion[]`，不包含 `worksheetId`；`worksheetId` 由路由層以 `spreadsheetId` 參數另行傳入 `store.setWorksheet(spreadsheetId, questions)`。
 
 ---
 
@@ -129,7 +129,7 @@ ParsedQuestion = {
 在展開合併並偵測表頭後：
 
 1. 從 `headerRow + 1` 列開始逐列掃描。
-2. **空白列過濾**：若該列 `qNumCol` 欄為空，且作答範圍內所有格均為空，視為分隔空白列，跳過（不建立 AnswerCell，不重置 `currentQNum`）。
+2. **空白列過濾**：若該列 `qNumCol` 欄為空，且 `answerStartCol` 欄（作答範圍第一格）亦為空，視為分隔空白列，跳過（不建立 AnswerCell，不重置 `currentQNum`）。
 3. 若 `qNumCol` 欄有非空值，開始新題目群組，`currentQNum = row[qNumCol]`。
 4. 若 `qNumCol` 欄為空且 `currentQNum` 已設定，且作答範圍內有非空格，表示此列為題組的後續小題。
 5. 對每一列，確認作答格位置：

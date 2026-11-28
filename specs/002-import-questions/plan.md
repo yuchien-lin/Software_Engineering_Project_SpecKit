@@ -94,12 +94,13 @@ src/
 
 public/
 └── teacher/
-    └── [console 頁面或元件]  ← 題目管理 UI 區塊（依現有頁面結構決定）
+    └── console.html          ← 題目管理 UI 區塊（含下拉選單匯入、連結匯入、題目列表）
 
 test/
 ├── worksheetParser.test.js   ← 解析器單元測試（假資料注入）
 ├── sheetsService.test.js     ← 服務層測試（假 googleapis 客戶端）
-└── questionsStore.test.js    ← 狀態機與 store 測試
+├── questionsStore.test.js    ← 狀態機與 store 測試
+└── questionsAccess.test.js   ← 教師路由存取控制測試
 
 credentials/                   ← 金鑰檔目錄（加入 .gitignore）
 └── .gitkeep

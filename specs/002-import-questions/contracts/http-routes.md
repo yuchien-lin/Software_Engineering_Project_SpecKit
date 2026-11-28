@@ -22,18 +22,13 @@
 }
 ```
 
-**Response 403**（服務帳戶無讀取權限，`err.status === 403`）:
-```json
-{ "ok": false, "error": "無法讀取雲端資料夾，請確認服務帳戶已取得存取權限" }
-```
-
-**Response 500**（其他所有 service 層錯誤，含以下情境）:
+**Response 500**（所有 service 層錯誤，含以下情境）:
 - 環境變數未設定雲端資料夾位置：`{ "ok": false, "error": "尚未設定雲端資料夾，請聯絡系統管理員設定環境變數" }`
 - 資料夾 ID 錯誤或服務帳戶無讀取權限（403/404）：`{ "ok": false, "error": "無法讀取雲端資料夾，請確認資料夾 ID 正確且服務帳戶已取得存取權限" }`
 - 資料夾中沒有學習單：`{ "ok": false, "error": "資料夾中沒有可用的學習單" }`
 - 連線失敗重試 2 次後仍失敗：`{ "ok": false, "error": "無法連線至雲端服務，請稍後再試" }`
 
-> **實作說明**：路由的 catch 以 `err.status ?? err.code === 403` 判斷 403，其餘一律回傳 500。`listWorksheets` 在捕捉到 403/404 時拋出新 Error（無 status/code），故資料夾錯誤以 500 回傳，訊息仍為繁體中文。
+> **實作說明**：`listWorksheets` 在捕捉到 403/404 時拋出新 Error（無 status/code），路由的 catch 無法識別為 403，故所有 service 層錯誤均以 500 回傳，訊息仍為繁體中文。
 
 ---
 
@@ -74,9 +69,12 @@
 }
 ```
 
-**Response 400**（格式錯誤 / 缺少必要欄位）:
+**Response 400**（格式錯誤 / 缺少必要欄位，兩種情況）:
 ```json
 { "ok": false, "error": "連結格式有誤，請貼上有效的 Google Sheets 連結" }
+```
+```json
+{ "ok": false, "error": "請提供 spreadsheetId 或 url" }
 ```
 
 **Response 409**（有題目開放中，不能重新匯入）:
@@ -104,7 +102,7 @@
 { "ok": false, "error": "學習單中沒有任何題目" }
 ```
 
-**Response 500**（服務不可用）:
+**Response 422**（連線失敗，重試 2 次後仍失敗）:
 ```json
 { "ok": false, "error": "無法連線至雲端服務，請稍後再試" }
 ```
@@ -193,10 +191,9 @@
 ## 通用錯誤
 
 **Response 403**（非教師身分呼叫上述任一端點，`requireTeacher` 中介層）:
-- 若為頁面請求：`302 → /teacher/login`
-- 若為 API 請求（路徑以 `/api/` 開頭）：
-  - 未登入（無 Session / 無 userId）：`403 { "ok": false, "error": "請先登入" }`
-  - 學生角色：`403 { "ok": false, "error": "權限不足" }`（`send` 純文字，非 JSON）
-  - Session 過期：`403 { "ok": false, "error": "登入已過期" }`
 
-> **實作說明**：`requireTeacher` 對 API 路徑統一回傳 **403**（不回傳 401 也不 redirect）；頁面請求（非 `/api/` 路徑）仍做 302 redirect。
+本合約所有端點均為 `/api/` 路徑，`requireTeacher` 統一回傳 **403**（不回傳 401 也不 redirect）：
+
+- 未登入（無 Session / 無 userId）：`403 { "ok": false, "error": "請先登入" }`
+- 學生角色：`403` 純文字 `"權限不足"`（非 JSON；`accessControl.js` 以 `res.send()` 回傳）
+- Session 過期：`403 { "ok": false, "error": "登入已過期" }`

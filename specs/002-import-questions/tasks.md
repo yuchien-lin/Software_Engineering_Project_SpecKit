@@ -171,6 +171,21 @@
 
 ---
 
+---
+
+## 修正：圖表與文件一致性（人工檢查補正，2026-11-29）
+
+**背景**: 人工檢查發現文件與程式碼實際行為不一致，需補正文件（僅改文件，不改程式與圖表）。
+
+- [x] T043 修正 `contracts/http-routes.md`：(1) `POST /api/teacher/import` 連線失敗改為程式實際的 422；(2) `GET /api/teacher/worksheets` 刪除不會發生的 Response 403，改為說明所有錯誤一律回 500；(3) 通用錯誤的學生角色改為「403，純文字『權限不足』（非 JSON）」
+- [x] T044 修正 `data-model.md`：(1) `ParsedWorksheet` 改為程式實際的 `parseWorksheet` 回傳 `ParsedQuestion[]`；(2) 空白列判斷改為程式實際的「題號欄與作答範圍第一格皆為空」
+- [x] T045 修正 `spec.md` FR-009：「003-answer-submit」改為「003-buzzer-submit-judge」（兩處）
+- [x] T046 更新 `verification.md` 已知限制，新增兩條：(1) `parseWorksheet` 固定讀取第一個工作表的 A～Z 欄，作答欄超過 Z 欄或題目不在第一個工作表時無法匯入；(2) 金鑰檔不存在時，錯誤訊息會在教師畫面顯示本機檔案路徑（不含金鑰內容）
+- [x] T047 修正 `plan.md` 專案結構：(1) `public/teacher/[console 頁面或元件]` 改為實際的 `public/teacher/console.html`；(2) `test/` 清單補上 `test/questionsAccess.test.js`
+- [x] T048 修正 `contracts/http-routes.md`：(1) `POST /api/teacher/import` Response 400 補上第二種情況（未提供 spreadsheetId 與 url 時）；(2) 通用錯誤刪除「若為頁面請求：302 → /teacher/login」，本合約端點均為 `/api/` 路徑
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase 依賴
