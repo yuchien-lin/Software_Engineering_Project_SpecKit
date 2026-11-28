@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>學生登入</title>
+  <style>
+    body { font-family: sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; background: #f5f5f5; }
+    .card { background: #fff; padding: 2rem; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.12); width: 320px; }
+    h1 { margin: 0 0 1.5rem; font-size: 1.4rem; text-align: center; }
+    label { display: block; margin-bottom: .25rem; font-size: .9rem; color: #333; }
+    input { width: 100%; box-sizing: border-box; padding: .5rem; border: 1px solid #ccc; border-radius: 4px; font-size: 1rem; margin-bottom: 1rem; }
+    button { width: 100%; padding: .6rem; background: #16a34a; color: #fff; border: none; border-radius: 4px; font-size: 1rem; cursor: pointer; }
+    button:hover { background: #15803d; }
+    .error { color: #dc2626; font-size: .875rem; margin-bottom: 1rem; display: none; }
+    .error.show { display: block; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>學生登入</h1>
+    <div id="error-msg" class="error" role="alert"></div>
+    <form id="login-form">
+      <label for="studentId">學號</label>
+      <input type="text" id="studentId" name="studentId" maxlength="10">
+      <label for="group">組別</label>
+      <input type="number" id="group" name="group" min="1">
+      <button type="submit">進入系統</button>
+    </form>
+  </div>
+  <script>
+    const params = new URLSearchParams(location.search);
+    if (params.get('expired') === '1') {
+      showError('登入已過期，請重新登入');
+    }
+
+    function showError(msg) {
+      const el = document.getElementById('error-msg');
+      el.textContent = msg;
+      el.classList.add('show');
+    }
+
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const studentId = document.getElementById('studentId').value.trim();
+      const group = document.getElementById('group').value.trim();
+
+      if (!studentId) { showError('請輸入學號'); return; }
+      if (studentId.length > 10) { showError('學號長度不可超過 10 個字'); return; }
+      if (!group || !Number.isInteger(Number(group)) || Number(group) < 1) {
+        showError('組別必須為正整數'); return;
+      }
+
+      try {
+        const res = await fetch('/api/student/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ studentId, group: Number(group) }),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          location.href = '/student/waiting';
+        } else {
+          showError(data.error || '登入失敗');
+        }
+      } catch {
+        showError('網路錯誤，請稍後再試');
+      }
+    });
+  </script>
+</body>
+</html>

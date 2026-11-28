@@ -49,14 +49,14 @@
 
 ### 測試（US1）
 
-- [ ] T033 [P] [US1] 建立 `test/teacherAuth.test.js`：使用 `node:test`，測試 `teacherAuth.verifyTeacher`：（1）正常案例：正確帳號+密碼 → true；（2）邊界案例：帳號正確但密碼錯誤 → false；（3）帳號錯誤 → false；（4）帳號或密碼為空字串 → false，不拋出例外（依原則 5，需正常案例與邊界案例各至少 1 個）
+- [x] T033 [P] [US1] 建立 `test/teacherAuth.test.js`：使用 `node:test`，測試 `teacherAuth.verifyTeacher`：（1）正常案例：正確帳號+密碼 → true；（2）邊界案例：帳號正確但密碼錯誤 → false；（3）帳號錯誤 → false；（4）帳號或密碼為空字串 → false，不拋出例外（依原則 5，需正常案例與邊界案例各至少 1 個）
 
 ### 實作（US1）
 
-- [ ] T011 [US1] 建立 `src/services/teacherAuth.js`（對應組件圖「教師驗證模組」）：實作 `verifyTeacher(account, password)` → boolean；使用 `crypto.createHmac('sha256', sessionSecret).update(val).digest()` 分別雜湊輸入值與環境變數值至相同長度後，以 `crypto.timingSafeEqual` 比對，防止時序攻擊及長度不等錯誤（見 research.md 決策 2）；比對失敗回傳 false，不拋出例外
-- [ ] T012 [US1] 建立 `src/routes/teacher.js`：掛載 `POST /api/teacher/login`（呼叫 `inputValidator.validateTeacherFields` → `teacherAuth.verifyTeacher` → `sessionManager.createSession`）；掛載 `GET /teacher/console`（套用 `accessControl.requireTeacher`，回傳 `public/teacher/console.html`）；在 `src/server.js` 中掛載此路由
-- [ ] T013 [P] [US1] 建立 `public/teacher/login.html`：表單含帳號欄位、密碼欄位、送出按鈕；前端 JS 驗證兩欄均非空白，空白時顯示「請填寫帳號與密碼」且不送出請求；送出後顯示後端傳回的錯誤訊息；頁面載入時檢查 URL query string 若含 `?expired=1` 則顯示「登入已過期，請重新登入」（與 T010 `requireTeacher` expired 分支對應）
-- [ ] T014 [P] [US1] 建立 `public/teacher/console.html`：顯示控制台標題與「登出」按鈕（按鈕功能由 US4 T027 實作）；此 task 只建立靜態骨架
+- [x] T011 [US1] 建立 `src/services/teacherAuth.js`（對應組件圖「教師驗證模組」）：實作 `verifyTeacher(account, password)` → boolean；使用 `crypto.createHmac('sha256', sessionSecret).update(val).digest()` 分別雜湊輸入值與環境變數值至相同長度後，以 `crypto.timingSafeEqual` 比對，防止時序攻擊及長度不等錯誤（見 research.md 決策 2）；比對失敗回傳 false，不拋出例外
+- [x] T012 [US1] 建立 `src/routes/teacher.js`：掛載 `POST /api/teacher/login`（呼叫 `inputValidator.validateTeacherFields` → `teacherAuth.verifyTeacher` → `sessionManager.createSession`）；掛載 `GET /teacher/console`（套用 `accessControl.requireTeacher`，回傳 `public/teacher/console.html`）；在 `src/server.js` 中掛載此路由
+- [x] T013 [P] [US1] 建立 `public/teacher/login.html`：表單含帳號欄位、密碼欄位、送出按鈕；前端 JS 驗證兩欄均非空白，空白時顯示「請填寫帳號與密碼」且不送出請求；送出後顯示後端傳回的錯誤訊息；頁面載入時檢查 URL query string 若含 `?expired=1` 則顯示「登入已過期，請重新登入」（與 T010 `requireTeacher` expired 分支對應）
+- [x] T014 [P] [US1] 建立 `public/teacher/console.html`：顯示控制台標題與「登出」按鈕（按鈕功能由 US4 T027 實作）；此 task 只建立靜態骨架
 
 **Checkpoint（US1 完成）**：
 - `npm test` 中 teacherAuth 測試全數通過
@@ -77,15 +77,22 @@
 
 ### 測試（US2）
 
-- [ ] T015 [P] [US2] 建立 `test/accessControl.test.js`：使用 `node:test`，測試 `requireTeacher` 中介層的三個分支：（1）無 Session → redirect `/teacher/login`；（2）student 角色 Session → 403；（3）`expiresAt` 已過 → redirect `/teacher/login?expired=1`；（4）有效教師 Session → 呼叫 `next()`；正常案例與邊界案例各至少 1 個（依原則 5）
+- [x] T015 [P] [US2] 建立 `test/accessControl.test.js`：使用 `node:test`，測試 `requireTeacher` 中介層的三個分支：（1）無 Session → redirect `/teacher/login`；（2）student 角色 Session → 403；（3）`expiresAt` 已過 → redirect `/teacher/login?expired=1`；（4）有效教師 Session → 呼叫 `next()`；正常案例與邊界案例各至少 1 個（依原則 5）
 
 ### 實作（US2）
 
-- [ ] T016 [US2] 確認 T010 `accessControl.requireTeacher` 的三向分支邏輯完整（此 task 可在 T010 完成後直接驗證，無需新增程式碼）；若 T015 測試失敗則修正 `src/middleware/accessControl.js`
+- [x] T016 [US2] 確認 T010 `accessControl.requireTeacher` 的三向分支邏輯完整（此 task 可在 T010 完成後直接驗證，無需新增程式碼）；若 T015 測試失敗則修正 `src/middleware/accessControl.js`
 
 **Checkpoint（US2 完成）**：
 - `npm test` 中 accessControl 測試全數通過
 - quickstart.md 情境 3、4 手動驗證通過
+
+---
+
+## 修正：頁面路由（人工驗證發現）
+
+- [x] T036 在 `src/routes/teacher.js` 加入 `GET /teacher/login` 路由（伺服 `public/teacher/login.html`）；在 `src/server.js` 加入 `GET /student/login` 路由（伺服 `public/student/login.html`，Phase 5 student router 建立後整合）；建立 `public/student/login.html` 佔位頁（T021 實作完整版本時覆寫）
+- [x] T037 [P] 建立 `test/pages.test.js`：整合測試，以實際 HTTP 請求驗證 `GET /teacher/login`、`GET /student/login` 回應 200 text/html，`GET /teacher/console`（無 Session）回應 302；使用 `before`/`after` 管理伺服器生命週期（port 0 避免衝突）
 
 ---
 

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>教師登入</title>
+  <style>
+    body { font-family: sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; background: #f5f5f5; }
+    .card { background: #fff; padding: 2rem; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.12); width: 320px; }
+    h1 { margin: 0 0 1.5rem; font-size: 1.4rem; text-align: center; }
+    label { display: block; margin-bottom: .25rem; font-size: .9rem; color: #333; }
+    input { width: 100%; box-sizing: border-box; padding: .5rem; border: 1px solid #ccc; border-radius: 4px; font-size: 1rem; margin-bottom: 1rem; }
+    button { width: 100%; padding: .6rem; background: #2563eb; color: #fff; border: none; border-radius: 4px; font-size: 1rem; cursor: pointer; }
+    button:hover { background: #1d4ed8; }
+    .error { color: #dc2626; font-size: .875rem; margin-bottom: 1rem; display: none; }
+    .error.show { display: block; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>教師登入</h1>
+    <div id="error-msg" class="error" role="alert"></div>
+    <form id="login-form">
+      <label for="account">帳號</label>
+      <input type="text" id="account" name="account" autocomplete="username">
+      <label for="password">密碼</label>
+      <input type="password" id="password" name="password" autocomplete="current-password">
+      <button type="submit">登入</button>
+    </form>
+  </div>
+  <script>
+    // 偵測 ?expired=1 並顯示過期訊息
+    const params = new URLSearchParams(location.search);
+    if (params.get('expired') === '1') {
+      showError('登入已過期，請重新登入');
+    }
+
+    function showError(msg) {
+      const el = document.getElementById('error-msg');
+      el.textContent = msg;
+      el.classList.add('show');
+    }
+
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const account = document.getElementById('account').value.trim();
+      const password = document.getElementById('password').value.trim();
+
+      // 前端驗證：兩欄均非空白
+      if (!account || !password) {
+        showError('請填寫帳號與密碼');
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/teacher/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ account, password }),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          location.href = '/teacher/console';
+        } else {
+          showError(data.error || '登入失敗');
+        }
+      } catch {
+        showError('網路錯誤，請稍後再試');
+      }
+    });
+  </script>
+</body>
+</html>

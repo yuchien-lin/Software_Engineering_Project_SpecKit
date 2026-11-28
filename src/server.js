@@ -4,6 +4,7 @@ const session = require('express-session');
 const { createServer } = require('http');
 const { Server } = require('socket.io');
 const path = require('path');
+const teacherRouter = require('./routes/teacher');
 
 const app = express();
 const httpServer = createServer(app);
@@ -22,6 +23,13 @@ app.use(express.static(path.join(__dirname, '..', 'public')));
 
 // 將 express-session 中介層共用給 Socket.IO
 io.engine.use(sessionMiddleware);
+
+app.use(teacherRouter);
+
+// /student/login 靜態頁面路由（Phase 5 student router 建立後會一併整合）
+app.get('/student/login', (req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'public', 'student', 'login.html'));
+});
 
 module.exports = { app, io, httpServer };
 

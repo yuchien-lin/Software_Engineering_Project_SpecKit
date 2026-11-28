@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>教師控制台</title>
+  <style>
+    body { font-family: sans-serif; margin: 0; background: #f5f5f5; }
+    header { background: #2563eb; color: #fff; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; }
+    header h1 { margin: 0; font-size: 1.3rem; }
+    button#logout-btn { background: transparent; border: 1px solid #fff; color: #fff; padding: .4rem 1rem; border-radius: 4px; cursor: pointer; font-size: .9rem; }
+    button#logout-btn:hover { background: rgba(255,255,255,.15); }
+    main { padding: 2rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>教師控制台</h1>
+    <button id="logout-btn" type="button">登出</button>
+  </header>
+  <main>
+    <p>歡迎使用課堂搶答系統。</p>
+  </main>
+  <script>
+    // 登出功能由 US4 T027 實作
+    document.getElementById('logout-btn').addEventListener('click', () => {
+      alert('登出功能即將開放');
+    });
+  </script>
+</body>
+</html>
