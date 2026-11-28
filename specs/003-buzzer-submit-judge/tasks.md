@@ -1,0 +1,251 @@
+# Tasks: 搶答送出與判定
+
+**Input**: Design documents from `/specs/003-buzzer-submit-judge/`
+
+**Prerequisites**: plan.md ✅, spec.md ✅, research.md ✅, data-model.md ✅, contracts/ ✅
+
+**Organization**: 任務依使用者故事分群，每個故事可獨立實作與測試。
+
+## Format: `[ID] [P?] [Story?] Description`
+
+- **[P]**: 可平行執行（不同檔案且無未完成相依）
+- **[Story]**: 對應 spec.md 的使用者故事（US1–US6）
+- 每個任務均包含完整檔案路徑
+
+---
+
+## Phase 1: Setup（前置基礎修改）
+
+**Purpose**: 修改既有檔案，建立 API Session 驗證與 Socket.IO 路由存取；是所有後續 API 路由與推播的前提。
+
+**⚠️ CRITICAL**: Phase 2 以後的 API 路由均依賴 `requireStudentApi`；Socket.IO 推播依賴 `app.set('io', io)`。
+
+- [ ] T001 在 `src/middleware/accessControl.js` 新增 `requireStudentApi` 中介軟體：無 Session → `401 { ok: false, error: '請先登入', redirect: '/student/login' }`；Session 過期 → `401 { ok: false, error: '登入已過期，請重新登入', redirect: '/student/login?expired=1' }`；Session 有效 → `next()`（參考同檔案現有 `requireStudent` 實作模式）
+- [ ] T002 在 `src/server.js` 的 Socket.IO 初始化後新增 `app.set('io', io)`，使路由可透過 `req.app.get('io')` 取得 `io` 實例（避免 require 循環依賴）
+
+**Checkpoint**: `requireStudentApi` 與 `io` 存取就緒，後續 Phase 可開始。
+
+---
+
+## Phase 2: Foundational（後端核心 Store 模組）
+
+**Purpose**: 建立所有後端記憶體模組；US3 與 US6 均依賴這些模組，必須先完成。
+
+**⚠️ CRITICAL**: 所有後端路由（US2 GET、US3 POST）及測試（US6）均依賴此 Phase 完成。
+
+- [ ] T003 [P] 建立 `src/store/serial.js`：模組層級 `let counter = 0`；`next()` 回傳 `++counter`（同步原子操作，Node.js 單執行緒保證無競態）；`reset()` 測試專用，將 counter 歸零
+- [ ] T004 [P] 建立 `src/services/answerValidator.js`：匯出 `validate(entries)` 函式；驗證每個 `entry.text`：(1) `entry.text.trim().length > 0`（非空白）；(2) `[...entry.text].length <= 300`（Unicode code point 計數，不可用 `str.length`）；驗證失敗回傳 `{ ok: false, reason: '...' }`
+- [ ] T005 [P] 建立 `src/store/answers.js`：`Map<questionNumber, Answer[]>` 記憶體儲存；實作 `save(answer)`（answer 初始含 `isDuplicate: false`）、`findFirst(questionNumber, studentId): Answer|null`（回傳第一筆 `isDuplicate === false` 的答案）、`getRanking(questionNumber): Answer[]`（僅回傳 `isDuplicate === false` 的答案，依 `adjudicatedAt` 升冪，相同時 `serialNumber` 升冪）、`getAllByQuestion(questionNumber, { excludeDuplicates?: boolean }): Answer[]`（`excludeDuplicates: true` 時過濾 `isDuplicate === true` 的筆）
+- [ ] T006 建立 `src/store/ranking.js`：`Map<questionNumber, Answer>` 的 `_finalResults`；`getProvisionalFirst(questionNumber)` 呼叫 `answersStore.getRanking()` 取第一筆；`updateProvisionalRanking(questionNumber)` 供 QueueProcessor 在每次處理非重複筆後呼叫，更新暫定第一名（內部呼叫 `answersStore.getRanking()` 取最新第一筆）；`finalizeRanking(questionNumber)` 從 `answersStore.getRanking()` 取第一名存入 `_finalResults`（無任何答案時 `_finalResults` 設 `null`，不拋出例外）；`getFinalFirst(questionNumber)` 供後續子功能查詢（回傳 `studentId` 與 `group`，尚未確定時回傳 `null`）
+- [ ] T007 建立 `src/store/submitQueue.js`：`SubmitQueue`（模組層級 `queue: Answer[]`，`enqueue(answer)`，`dequeueAll(): Answer[]`）與 `QueueProcessor`（`_processedSet: Set<string>`，key 格式 `"studentId:questionNumber"`；`processAll()` 依 `serialNumber` 順序處理：已存在於 `_processedSet` → 設 `answer.isDuplicate = true`、不計入排名；未存在 → 加入 `_processedSet`、設 `answer.adjudicatedAt = answer.receivedAtHr + 0n`、呼叫 `rankingModule.updateProvisionalRanking()`）
+
+**Checkpoint**: 所有後端 Store 模組就緒，US2 GET API 與 US3 POST API 可開始實作。
+
+---
+
+## Phase 3: User Story 1 - 學生自動跳轉至題目選單 (Priority: P1) 🎯 MVP
+
+**Goal**: 教師開題後，等待畫面的學生自動切換至題目選單頁，不需學生操作。
+
+**Independent Test**: 在 `/student/waiting` 頁開啟瀏覽器，觸發 PATCH `.../open`，確認頁面在 2 秒內自動跳轉至 `/student/questions`。
+
+- [ ] T008 [US1] 修改 `src/routes/questions.js` 的 `PATCH .../open` 路由：`store.updateStatus()` 成功後新增 `const io = req.app.get('io'); if (io) io.emit('question:open', { questionNumber: req.params.questionNumber })`（`if (io)` 防呆確保 002 原有測試無 io 設定時不出錯）
+- [ ] T009 [US1] 修改 `public/student/waiting.html`：(1) 頁面載入後立即呼叫 `GET /api/student/questions`，若收到 401 則依 `response.redirect` 導向登入頁（與 001 requireStudent 行為一致）；若任一題目 `status` 為 `OPEN` 或 `FINISHED`（即教師已開放過題目），立即導向 `/student/questions`，避免晚登入的學生卡在等待畫面；(2) 否則監聽 `socket.on('question:open', () => { window.location.href = '/student/questions'; })`（001 已連線）
+
+**Checkpoint**: US1 完整可驗證——等待畫面收到 question:open 後自動跳轉。
+
+---
+
+## Phase 4: User Story 2 - 題目選單頁 (Priority: P1)
+
+**Goal**: 學生在題目選單頁看到所有題目的狀態按鈕，只有「可作答」的題目可點進去。
+
+**Independent Test**: 建立多個不同狀態的題目後，載入 `/student/questions`，確認各狀態按鈕顯示與可點性符合規格。
+
+- [ ] T010 [P] [US2] 在 `src/routes/student.js` 新增 `GET /api/student/questions` 路由：套用 `requireStudentApi`；呼叫 `questionsStore.getAll()` 取所有題目；逐題呼叫 `answersStore.findFirst(questionNumber, studentId)` 判斷 `studentStatus`（有答案 → `SUBMITTED`，否則 → `NOT_ANSWERED`）；回傳 `{ ok: true, questions: [{ questionNumber, status, answerCells, studentStatus }] }`（answerCells 為 `{ subLabel: string }[]`，只回傳 `subLabel`，不回傳 `rowIndex`/`columnIndex`）
+- [ ] T011 [P] [US2] 建立 `public/student/questions.html`：進入或重整時呼叫 `GET /api/student/questions`；依 `status` + `studentStatus` 組合顯示按鈕標籤（`CLOSED` → 尚未開放；`OPEN` + `NOT_ANSWERED` → 可作答；`SUBMITTED` → 已送出；`FINISHED` → 已截止）；僅「可作答」按鈕可點擊，點擊後導向 `/student/answer?questionNumber=N`；監聽 `question:open`（更新對應按鈕為「可作答」，僅當 `NOT_ANSWERED` 時）；**不在此處加入 `question:finish` 監聽器**（由 T017 在 US5 Phase 實作，避免重複）
+
+**Checkpoint**: US2 獨立可驗證——題目選單顯示正確狀態，可作答題目可進入作答頁。
+
+---
+
+## Phase 5: User Story 3 - 作答頁填寫送出 (Priority: P1)
+
+**Goal**: 學生在作答頁填妥答案並點擊「搶答！」，伺服器收件回覆，前端顯示對應狀態。
+
+**Independent Test**: 對單題與題組分別測試：前端空白驗證、300 字限制、送出後鎖定、收到 RECEIVED/FINISHED/INVALID 各顯示正確文字。
+
+- [ ] T012 [P] [US3] 在 `src/routes/student.js` 新增 `POST /api/student/answers` 路由：(1) `requireStudentApi`；(2) `SerialGenerator.next()` 取流水號；(3) `receivedAtHr = process.hrtime.bigint()`，`receivedAt = Date.now()`；(4) `questionsStore.isQuestionOpen()` → 否則回 `{ ok: false, result: 'FINISHED' }`；(5) `answerValidator.validate(entries)` → 否則回 `{ ok: false, result: 'INVALID', reason }`（不存入 AnswerStore）；(6) 從 `questionsStore` 補入每個 entry 的 `subLabel`；(7) `answersStore.save(answer)`（`isDuplicate: false`）；(8) `submitQueue.enqueue(answer)`；(9) 回 `{ ok: true, result: 'RECEIVED' }`；(10) `setImmediate(() => queueProcessor.processAll())`
+- [ ] T013 [P] [US3] 建立 `public/student/answer.html`：(1) 進入時解析 `?questionNumber=N`，呼叫 `GET /api/student/questions` 取該題資訊，並依 `studentStatus` + `status` 決定初始畫面：`studentStatus === 'SUBMITTED'` → 顯示「已送出」不可再送（FR-013a case 1）；`status === 'FINISHED'` → 顯示「已截止」（FR-013a case 3）；`status === 'OPEN'` + `NOT_ANSWERED` → 顯示作答頁，**MUST NOT** 預填任何暫存答案（不得使用 `localStorage` / `sessionStorage`）（FR-013a case 2）；(2) 依 `answerCells` 長度建立輸入框，以 `subLabel` 標示（`""` 無標示，`"(1)"` 等有標示）；僅顯示題號，不顯示題目敘述（FR-005）；(3) **MUST NOT** 監聽 `question:open`（避免打斷正在作答的學生，FR-003）；(4) 點擊「搶答！」：前端驗證所有 `entry.text.trim() !== ''` 且 `[...entry.text].length ≤ 300`，失敗顯示繁體中文錯誤（FR-008、FR-008a）；通過則立即鎖定所有輸入框與按鈕並顯示「傳送中」（< 100ms，SC-003）；依 `response.result` 決定顯示：`'RECEIVED'` → 顯示「已送出」；`'FINISHED'` → 顯示「已截止」；`'INVALID'` → 顯示「未計入：[reason]」，不開放重新作答（FR-012）
+
+**Checkpoint**: US3 獨立可驗證——完整送出流程正常，伺服器回覆顯示正確狀態。
+
+---
+
+## Phase 6: User Story 5 - 作答中教師停止題目 (Priority: P1)
+
+**Goal**: 教師停止題目時，作答頁即時顯示「已截止」並鎖定，題目選單頁按鈕狀態更新，後端確定最終第一名。
+
+**Independent Test**: 在作答頁尚未送出時觸發 PATCH `.../finish`，確認作答頁立即鎖定、題目選單按鈕更新為「已截止」、`rankingModule.getFinalFirst()` 回傳正確結果。
+
+- [ ] T015 [P] [US5] 修改 `src/routes/questions.js` 的 `PATCH .../finish` 路由：`store.updateStatus(questionNumber, 'FINISHED')` 後同步執行：(1) `const io = req.app.get('io'); if (io) io.emit('question:finish', { questionNumber })`（`if (io)` 防呆確保 002 原有測試無 io 設定時不出錯）；(2) `queueProcessor.processAll()`（排空佇列剩餘答案，佇列已空則跳過）；(3) `rankingModule.finalizeRanking(questionNumber)`（無論佇列是否有剩餘均執行，FR-021）
+- [ ] T016 [P] [US5] 在 `public/student/answer.html` 新增 Socket.IO 事件監聽：`socket.on('question:finish', ({ questionNumber }) => { if (questionNumber === currentQuestionNumber && !submitted) { 顯示「已截止」; 鎖定所有輸入框與「搶答！」按鈕 } })`（FR-027）；answer.html **MUST NOT** 監聽 `question:open`（已在 T013 以設計決策記錄，避免打斷作答，FR-003）
+- [ ] T017 [P] [US5] 在 `public/student/questions.html` 新增 `question:finish` 監聽器（T011 未包含此監聽器）：收到事件後將對應按鈕文字改為「已截止」並設 `disabled = true`
+
+**Checkpoint**: US5 完整可驗證——教師停止後 3 個畫面均即時反應，第一名已確定。
+
+---
+
+## Phase 7: User Story 4 - 答案自動重送機制 (Priority: P2)
+
+**Goal**: 送出後若未收到回覆，系統每 3 秒自動重送，最多 3 次；逾時後顯示錯誤訊息並保留輸入內容。
+
+**Independent Test**: 模擬網路逾時，確認前端每隔 3 秒重送（共 3 次），第 3 次仍失敗後顯示「連線中斷，請重新整理頁面」且輸入框內容保留（FR-013）。
+
+- [ ] T014 [US4] 在 `public/student/answer.html` 新增重送邏輯：送出後若 3 秒內未收到回覆，自動重送相同答案（同一學生、同一題）；重送間隔 3 秒，最多 3 次；第 3 次仍無回覆則顯示「連線中斷，請重新整理頁面」；保留 `<input>` 中的答案文字不清空（FR-013）；頁面重整後不自動重送，改依 `GET /api/student/questions` 狀態恢復顯示（FR-013a）
+
+**Checkpoint**: US4 獨立可驗證——逾時自動重送 3 次，之後顯示斷線提示且答案保留。
+
+---
+
+## Phase 8: User Story 6 - 後端測試（流水號、佇列、排名、壓力測試）(Priority: P1)
+
+**Goal**: 以自動化測試驗證流水號唯一性、去重邏輯、端對端收件流程，以及 100 位學生 3 秒內送出的壓力測試。
+
+**Independent Test**: `node --test test/*.test.js` 全部通過，stress.test.js 確認流水號 1–100 無重複、無遺漏（SC-002）。
+
+- [ ] T018 [P] [US6] 建立 `test/serial.test.js`：測試 `next()` 連續呼叫 100 次回傳 1–100（無跳號）；測試每個值唯一；測試 `reset()` 後 `next()` 回傳 1
+- [ ] T019 [P] [US6] 建立 `test/answerValidator.test.js`：測試空白 text 被拒絕（`trim()` 後長度 0）；測試全空白字元被拒絕；測試 300 個 Unicode code point 通過；測試 301 個 Unicode code point 被拒絕；測試中文字每個算 1（`[...'一二三'].length === 3`）；環境變數使用假值，不連接 Google 服務
+- [ ] T020 [P] [US6] 建立 `test/answersStore.test.js`：測試 `save` 後 `findFirst` 回傳第一筆；測試 `getRanking` 依 `adjudicatedAt` 升冪排序，同值時 `serialNumber` 升冪；測試 `isDuplicate = true` 的答案不出現在 `getRanking` 結果；測試 `getAllByQuestion({ excludeDuplicates: true })` 排除重複筆
+- [ ] T021 [P] [US6] 建立 `test/submitQueue.test.js`：測試 `enqueue`/`dequeueAll` FIFO 順序；測試 `processAll` 第一次出現的 `studentId:questionNumber` 組合不標記 `isDuplicate`；測試第二次相同組合標記 `answer.isDuplicate = true` 且不加入排名；測試 `adjudicatedAt === receivedAtHr + 0n`
+- [ ] T022 [P] [US6] 建立 `test/submitApi.test.js`：以 session mock（假 `studentId`、假 `group`）模擬端對端收件流程；測試題目開放中：回 `{ ok: true, result: 'RECEIVED' }`；測試題目已截止：回 `{ ok: false, result: 'FINISHED' }`；測試格式錯誤（空白、超 300 字）：回 `{ ok: false, result: 'INVALID', reason }`；測試 Session 過期：回 401 JSON；環境變數使用假值
+- [ ] T023 [P] [US6] 建立 `test/stress.test.js`：程序內模擬 100 位學生在 3 秒內各送出 ~290 個 Unicode 字元的答案；驗證流水號 1–100 全部存在（無遺漏）、無重複、依遞增排列（SC-002）；環境變數使用假值，不連接 Google 服務（FR-026）
+- [ ] T026 [P] [US6] 建立 `test/rankingModule.test.js`：測試 `updateProvisionalRanking(questionNumber)` 在每次加入非重複筆後更新暫定第一名；測試 `getProvisionalFirst()` 在 `updateProvisionalRanking()` 後回傳正確結果；測試 `finalizeRanking(questionNumber)` 後 `getFinalFirst(questionNumber)` 回傳正確 `studentId` 與 `group`；測試佇列為空（無任何答案）時 `finalizeRanking()` 不拋出例外且 `getFinalFirst()` 回傳 `null`；環境變數使用假值
+
+**Checkpoint**: US6 完整可驗證——所有測試 PASS，壓力測試流水號驗證通過。
+
+---
+
+## Final Phase: 整合驗收
+
+**Purpose**: 人工走過快速驗證指南，確認完整功能鏈路正確。
+
+- [ ] T024 執行完整測試套件：`npm test`（確認 package.json 的 test 指令含所有測試檔）；**003 新增測試**（T018–T023、T026）全部 PASS；**同時確認 001、002 原有測試仍通過**（T008/T015 已以 `if (io)` 防呆，002 無 io 設定時開關題路由不出錯）；回報各測試 PASS/FAIL 結果（Constitution 原則 5）
+- [ ] T025 依 `specs/003-buzzer-submit-judge/quickstart.md` 人工走過以下情境並確認所有預期結果正確：情境 A（自動跳轉，**計時確認 2 秒內完成**，SC-001）；情境 B（單題送出）；情境 C（題組 + 300 字驗證）；情境 D（關題鎖定）；情境 E（自動重送）；情境 F（重整恢復）；情境 G（Session 過期）；情境 H（重複送出只採第一筆）；情境 I（同組兩人各自送出）；情境 K（壓力測試）；**額外驗證**：學生正在作答頁時教師開放新題目，確認作答頁不跳轉不打斷（FR-003）
+- [ ] T027 [P] implement 完成後，逐一比對 `diagrams/003/003-class.puml`、`diagrams/003/003-sequence.puml`、`diagrams/003/003-component.puml` 中的方法名稱、參數、欄位名稱與實際程式碼是否一致；若有不符則更新對應 `.puml` 並重新產生 PNG（Constitution 原則 1）
+
+---
+
+## Dependencies & Execution Order
+
+### Phase Dependencies
+
+- **Setup (Phase 1)**: 無相依，立即可開始
+- **Foundational (Phase 2)**: 依賴 Phase 1 完成 — 阻擋所有 API 路由實作
+- **US1 (Phase 3)**: 依賴 Phase 1（T002 app.set('io', io)）；**T009 的頁面載入 GET 亦依賴 T010（GET /api/student/questions，Phase 4），建議 T010 與 T009 同步開發或先完成 T010**
+- **US2 (Phase 4)**: 依賴 Phase 2 完成（T005 AnswerStore.findFirst）
+- **US3 (Phase 5)**: 依賴 Phase 2 完成（T003 serial, T004 validator, T005 answers, T007 queue）
+- **US5 (Phase 6)**: 依賴 Phase 2（T006 ranking, T007 queue）、Phase 4 T011（questions.html 已建立）、Phase 5 T013（answer.html 已建立）
+- **US4 (Phase 7)**: 依賴 Phase 5 T013（answer.html 基礎建立後擴充）；建議在 US5 (Phase 6) 完成後進行，確保關題流程先驗証
+- **US6 (Phase 8)**: 依賴 Phase 2 全部模組完成後可寫 T018–T021 及 T026；T022 依賴 Phase 5 T012；T023 依賴 Phase 2 T003、T005、T007；T026 依賴 T006（ranking.js）
+- **Final Phase**: 依賴所有前面 Phase 完成
+
+### User Story Dependencies
+
+- **US1 (P1)**: Phase 2 無相依；Phase 3 依賴 T002
+- **US2 (P1)**: 依賴 Foundational (Phase 2) 完成
+- **US3 (P1)**: 依賴 Foundational (Phase 2) 完成
+- **US5 (P1)**: 依賴 Foundational (Phase 2)、US2 T011、US3 T013 完成
+- **US4 (P2)**: 依賴 US3 (Phase 5) 完成
+- **US6 (P1)**: 依賴 Foundational (Phase 2) 完成（測試模組）
+
+### Within Each Phase
+
+- 相同檔案的任務必須依序執行（如 questions.js 先 T008 再 T015，answer.html 先 T013 再 T016 再 T014）
+- 不同檔案且標記 [P] 的任務可平行執行
+
+---
+
+## Parallel Examples
+
+### Phase 2 Foundational
+
+```
+並行執行（不同檔案）：
+- T003: src/store/serial.js
+- T004: src/services/answerValidator.js
+- T005: src/store/answers.js
+（T006 ranking 依賴 T005；T007 submitQueue 依賴 T006）
+```
+
+### Phase 4 US2
+
+```
+並行執行（不同檔案）：
+- T010: src/routes/student.js (GET API)
+- T011: public/student/questions.html
+```
+
+### Phase 5 US3
+
+```
+並行執行（不同檔案）：
+- T012: src/routes/student.js (POST API)
+- T013: public/student/answer.html
+```
+
+### Phase 6 US5
+
+```
+並行執行（不同檔案）：
+- T015: src/routes/questions.js (finish route)
+- T016: public/student/answer.html (question:finish listener)
+- T017: public/student/questions.html (question:finish listener)
+```
+
+### Phase 8 US6
+
+```
+並行執行（不同檔案）：
+- T018: test/serial.test.js
+- T019: test/answerValidator.test.js
+- T020: test/answersStore.test.js
+- T021: test/submitQueue.test.js
+- T022: test/submitApi.test.js
+- T023: test/stress.test.js
+- T026: test/rankingModule.test.js
+```
+
+---
+
+## Implementation Strategy
+
+### MVP First（User Stories 1–3 + 5）
+
+1. 完成 Phase 1: Setup
+2. 完成 Phase 2: Foundational（阻擋所有故事，必須先完成）
+3. 完成 Phase 3: US1（自動跳轉）
+4. 完成 Phase 4: US2（題目選單）
+5. 完成 Phase 5: US3（作答送出）
+6. 完成 Phase 6: US5（關題鎖定）——US3 完成後即可
+7. **STOP and VALIDATE**: 手動測試完整搶答流程（開題 → 作答 → 關題）
+
+### Incremental Delivery
+
+1. Setup + Foundational → 後端基礎就緒
+2. US1 → 學生可從等待畫面進入題目選單（MVP 入口）
+3. US2 + US3 → 完整搶答操作可用（Demo 版本）
+4. US5 → 關題流程完整（可實際課堂使用）
+5. US4 → 加強重送可靠度（P2，可分開 Sprint）
+6. US6 → 自動化測試驗收（CI 就緒）
+
+---
+
+## Notes
+
+- [P] 任務 = 不同檔案、無未完成相依，可平行執行
+- [Story] 標籤對應 spec.md 使用者故事，便於追蹤
+- 修改既有檔案（questions.js、waiting.html）時注意不破壞 001/002 現有功能
+- 測試中環境變數均使用假值（`GOOGLE_SERVICE_ACCOUNT_KEY_PATH=fake`），不連接 Google 服務
+- 壓力測試（T023）為程序內模擬，不影響生產資料
+- Constitution 原則 7：所有 UI 文字、錯誤訊息、程式碼註解一律使用繁體中文

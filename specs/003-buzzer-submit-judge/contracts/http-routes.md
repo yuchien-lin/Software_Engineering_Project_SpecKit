@@ -20,21 +20,23 @@
     {
       "questionNumber": "1",
       "status": "CLOSED",
-      "answerCells": [{ "rowIndex": 1, "columnIndex": 1, "subLabel": "" }],
+      "answerCells": [{ "subLabel": "" }],
       "studentStatus": "NOT_ANSWERED"
     },
     {
       "questionNumber": "2",
       "status": "OPEN",
       "answerCells": [
-        { "rowIndex": 2, "columnIndex": 2, "subLabel": "(1)" },
-        { "rowIndex": 3, "columnIndex": 2, "subLabel": "(2)" }
+        { "subLabel": "(1)" },
+        { "subLabel": "(2)" }
       ],
       "studentStatus": "SUBMITTED"
     }
   ]
 }
 ```
+
+**備注**：`answerCells` 只回傳 `subLabel`，不回傳 `rowIndex`/`columnIndex`（前端只需知道標示文字以顯示輸入框）。
 
 `studentStatus` 可能值：
 - `NOT_ANSWERED`：本學生尚未對此題送出（包含題目尚未開放）
@@ -79,17 +81,17 @@
 
 **成功回應**（題目開放中）`200 OK`:
 ```json
-{ "ok": true, "status": "RECEIVED" }
+{ "ok": true, "result": "RECEIVED" }
 ```
 
 **成功回應**（題目已截止）`200 OK`:
 ```json
-{ "ok": false, "status": "FINISHED" }
+{ "ok": false, "result": "FINISHED" }
 ```
 
 **成功回應**（判定無效）`200 OK`:
 ```json
-{ "ok": false, "status": "INVALID", "reason": "答案不可超過 300 字" }
+{ "ok": false, "result": "INVALID", "reason": "答案不可超過 300 字" }
 ```
 
 **錯誤回應**：
@@ -100,7 +102,7 @@
 
 **備注**：
 - 伺服器收到請求後立即記錄 `receivedAt`（`Date.now()`）與 `receivedAtHr`（`process.hrtime.bigint()`）及流水號，**再**檢查題目是否開放
-- 無效答案（格式錯誤）不儲存、不排入佇列，回傳 `status: "INVALID"`
+- 無效答案（格式錯誤）不儲存、不排入佇列，回傳 `result: "INVALID"`
 - 重複送出（同一學生同一題，如自動重送）：伺服器一律照常儲存至 AnswerStore 並回覆 `RECEIVED`（題目仍開放時）；QueueProcessor 以 `_processedSet` 確保只有 serialNumber 最小的第一筆計入排名
 
 ---
