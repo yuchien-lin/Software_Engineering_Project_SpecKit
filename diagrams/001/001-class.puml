@@ -4,83 +4,101 @@ title 課堂搶答系統 — 登入驗證 類別圖
 skinparam defaultFontName "Noto Sans TC"
 skinparam classAttributeIconSize 0
 
-class 教師憑證設定 <<系統設定>> {
-  +帳號: 字串（由環境變數提供）
-  +密碼: 字串（由環境變數提供，不儲存於應用程式資料）
+class TeacherCredConfig <<環境變數>> {
+  +TEACHER_ACCOUNT: string（環境變數）
+  +TEACHER_PASSWORD: string（環境變數，不儲存於應用程式）
+  +SESSION_SECRET: string（環境變數）
 }
 
-class 學生 {
-  +學號: 字串（不可空白，長度上限 10 個字）
-  +組別: 正整數（顯示為「第 N 組」，登入後不可變更）
-  +連線狀態: 列舉(等待中, 作答中, 離線)
-  +首次登入時間: 日期時間
+class StudentRecord {
+  +studentId: string（不可空白，長度上限 10）
+  +group: number（正整數，登入後不可變更）
+  +connectionStatus: enum('waiting', 'answering', 'offline')
+  ' answering 目前尚未實作，由後續子功能處理
+  +firstLoginAt: Date
 }
 
-class Session {
-  +session_id: 字串
-  +使用者識別碼: 字串
-  +角色: 列舉(教師, 學生)
-  +建立時間: 日期時間
-  +到期時間: 日期時間（建立後 4 小時）
+class SessionData {
+  +sessionId: string（由 express-session 產生，HttpOnly Cookie）
+  +userId: string（教師帳號 或 學生學號）
+  +role: enum('teacher', 'student')
+  +expiresAt: Date（建立後 4 小時）
 }
 
-class 作答紀錄 <<由後續子功能定義>> {
-  +學號: 字串（不可空白，長度上限 10 個字）
-  +題目編號: 整數
-  +是否搶答成功: 布林
-  +作答時間: 日期時間
+note "作答紀錄由 003 的 Answer 定義" as AnswerRecordNote
+
+class inputValidator {
+  +validateStudentId(val): \{ok, error\}
+  +validateGroup(val): \{ok, error\}
+  +validateTeacherFields(account, password): \{ok, error\}
 }
 
-class 輸入格式驗證模組 {
-  +驗證學號格式(學號): 布林
-  +驗證組別格式(組別): 布林
-  +驗證教師欄位非空(帳號, 密碼): 布林
+class teacherAuth {
+  +verifyTeacher(account, password): boolean
 }
 
-class 教師驗證模組 {
-  +驗證帳號密碼(帳號, 密碼): 布林
-  +建立教師Session(): Session
+class studentAuth {
+  +loginOrReconnect(studentId, group, sessionStore, req): \{ok, studentId, group, reconnected, error, registeredGroup\}
 }
 
-class 學生驗證模組 {
-  +驗證學號組別(學號, 組別): 驗證結果
-  +取得已登記組別(學號): 整數 or null
-  +建立或重連學生Session(學號): Session
-  +踢除舊Session(學號): 無
+class sessionManager {
+  +createSession(req, userId, role): void
+  +destroySession(req): Promise
+  +destroyByUserId(sessionStore, userId): Promise
 }
 
-class Session管理模組 {
-  +建立Session(識別碼, 角色): Session
-  +驗證Session(session_id): 布林
-  +使Session失效(session_id): 無
-  +依使用者踢除所有Session(識別碼): 無
+class accessControl {
+  +requireTeacher(req, res, next): void
+  ' 直接讀 req.session（不呼叫 sessionManager）
+  +requireStudent(req, res, next): void
 }
 
-class 存取控制中介層 {
-  +驗證教師Session(session_id): 布林
-  +驗證學生Session(session_id): 布林
-  +拒絕並導向登入頁(角色): 無
+class teacherLogout {
+  +logout(req, res): void
 }
 
-class 教師登出模組 {
-  +執行登出(): 無
-  +使教師Session失效(session_id): 無
-  ' 登出不影響學生 Session（FR-017）
+class "routes/teacher.js" as TRouter {
+  +GET /teacher/login
+  +GET /teacher/console
+  +POST /api/teacher/login
+  +POST /api/teacher/logout
+}
+
+class "routes/student.js" as SRouter {
+  +GET /student/login
+  +GET /student/waiting
+  +POST /api/student/login
+  +GET /api/student/me
+}
+
+class students <<store: Map>> {
+  ' key: studentId (string)
+  ' value: StudentRecord
+}
+
+class sockets <<store: Map>> {
+  ' key: studentId (string)
+  ' value: socket
 }
 
 note "學生無登出功能\n關閉分頁後 Session 保留至 4 小時到期\n重新開啟按重新連線處理（FR-018）" as StudentLogoutNote
-學生 .. StudentLogoutNote
+StudentRecord .. StudentLogoutNote
+StudentRecord .. AnswerRecordNote
 
-教師驗證模組 --> 教師憑證設定 : 比對
-教師驗證模組 --> Session管理模組 : 建立 Session
-學生驗證模組 --> 學生 : 查詢／建立
-學生驗證模組 --> Session管理模組 : 建立 Session
-學生驗證模組 --> Session管理模組 : 踢除舊 Session
-學生驗證模組 --> 作答紀錄 : 保留（重新連線時）
-存取控制中介層 --> Session管理模組 : 驗證
-教師登出模組 --> Session管理模組 : 使教師 Session 失效
-輸入格式驗證模組 --> 教師驗證模組 : 轉交（格式通過）
-輸入格式驗證模組 --> 學生驗證模組 : 轉交（格式通過）
-學生 "1" --> "0..*" 作答紀錄 : 擁有
+TRouter --> inputValidator : validateTeacherFields
+TRouter --> teacherAuth : verifyTeacher
+TRouter --> sessionManager : createSession（登入成功後）
+TRouter --> teacherLogout : logout（登出路由）
+TRouter --> accessControl : requireTeacher（中介層）
+SRouter --> inputValidator : validateStudentId / validateGroup
+SRouter --> studentAuth : loginOrReconnect
+SRouter --> accessControl : requireStudent（中介層）
+teacherAuth --> TeacherCredConfig : 比對（HMAC-SHA256 + timingSafeEqual）
+studentAuth --> students : 查詢／建立 StudentRecord
+studentAuth --> sessionManager : createSession / destroyByUserId
+studentAuth --> sockets : 取得舊 socket 發送 session:kicked
+teacherLogout --> sessionManager : destroySession（僅教師自身）
+inputValidator --> TRouter : 格式驗證結果
+inputValidator --> SRouter : 格式驗證結果
 
 @enduml
