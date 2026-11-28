@@ -40,6 +40,7 @@
 8. `npm audit`：`googleapis` 有 4 個 moderate 漏洞，無 high/critical，評估後接受
 9. 人工驗證發現無權限試算表、錯誤資料夾 ID 都顯示「無法連線至雲端服務，請稍後再試」（應顯示對應的 403/404 錯誤訊息）：根因為 `withRetry` 對所有錯誤（包含 4xx）均重試並以固定訊息覆蓋原始錯誤碼；原測試僅模擬函式呼叫成功或網路中斷，未模擬 googleapis 遇到 403/404 會拋出帶有 `status` 屬性的錯誤物件，因此自動測試與第一次 converge 均未偵測到 → 修正 `withRetry` 為 4xx 不重試並保留原始錯誤碼，補上模擬真實 googleapis 行為的測試（T037～T042）
 10. quickstart 場景 E 原寫「移除 `GOOGLE_DRIVE_FOLDER_ID` 後重啟」，但缺少此環境變數時伺服器不會啟動，無法驗證錯誤訊息 → 改為「將 `GOOGLE_DRIVE_FOLDER_ID` 改成不存在的資料夾 ID 後重啟」
+11. T033 已打勾（圖表與程式碼一致性），但元件圖與時序圖仍使用中文代稱（如「題目管理頁面」、「學習單解析服務」），類別圖缺少 `routes/questions.js`，且 `createDriveClient`/`createSheetsClient`/`withRetry` 呼叫皆未標示；任務實際未完成 → 人工檢查發現後分兩批補正（T049–T056）
 
 ## 四、SpecKit 流程
 - `/speckit-analyze`：執行兩次；第一次 5 項，修正後第二次 0 項

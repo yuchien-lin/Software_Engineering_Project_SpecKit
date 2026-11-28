@@ -183,6 +183,14 @@
 - [x] T046 更新 `verification.md` 已知限制，新增兩條：(1) `parseWorksheet` 固定讀取第一個工作表的 A～Z 欄，作答欄超過 Z 欄或題目不在第一個工作表時無法匯入；(2) 金鑰檔不存在時，錯誤訊息會在教師畫面顯示本機檔案路徑（不含金鑰內容）
 - [x] T047 修正 `plan.md` 專案結構：(1) `public/teacher/[console 頁面或元件]` 改為實際的 `public/teacher/console.html`；(2) `test/` 清單補上 `test/questionsAccess.test.js`
 - [x] T048 修正 `contracts/http-routes.md`：(1) `POST /api/teacher/import` Response 400 補上第二種情況（未提供 spreadsheetId 與 url 時）；(2) 通用錯誤刪除「若為頁面請求：302 → /teacher/login」，本合約端點均為 `/api/` 路徑
+- [x] T049 修正 `diagrams/002/002-component.puml`：元件與連結改用程式實際名稱（`console.html`、`routes/questions.js`、`accessControl.requireTeacher`、`worksheetParser`、`sheetsService`（含 `createDriveClient`、`createSheetsClient`、`withRetry`、`listWorksheets`）、`store/questions.js`、`config.js`）
+- [x] T050 修正 `diagrams/002/002-sequence.puml`：所有參與者（Participant）改用程式實際名稱（`console.html`、`routes/questions.js`、`accessControl.requireTeacher`、`worksheetParser`、`sheetsService`、`store/questions.js`）
+- [x] T051 修正 `diagrams/002/002-class.puml`：補上 `routes/questions.js` 類別，列出五個路由方法，並補充與 `accessControl.requireTeacher`、`sheetsService`、`worksheetParser`、`questionsStore` 之間的呼叫關係
+- [x] T052 重新執行 `java -jar plantuml.jar "./diagrams/002/*.puml"` 產生三張 PNG（002-component.png、002-sequence.png、002-class.png），確認輸出正確
+- [x] T053 修正 `diagrams/002/002-class.puml`：questionsRoutes → sheetsService 的關係標籤「createClient」改為程式實際的「createDriveClient / createSheetsClient」
+- [x] T054 修正 `diagrams/002/002-sequence.puml`：(1) `GET /api/teacher/worksheets` 流程在 `listWorksheets` 前補上 `API -> GSheets : createDriveClient(config.googleKeyPath)`；(2) `POST /api/teacher/import`（下拉匯入與連結匯入兩處）在 `parseWorksheet` 前補上 `API -> GSheets : createSheetsClient(config.googleKeyPath)`
+- [x] T055 修正 `diagrams/002/002-sequence.puml`：Parser → GSheets 的呼叫改為程式實際的 `withRetry(sheetsClient.spreadsheets.values.get)` 與 `withRetry(sheetsClient.spreadsheets.get)`（取 merges）
+- [x] T056 修正 `diagrams/002/002-component.puml`：worksheetParser → sheetsService 的連結標籤改為程式實際的 `withRetry(sheetsClient.spreadsheets.values.get)\nwithRetry(sheetsClient.spreadsheets.get)`
 
 ---
 

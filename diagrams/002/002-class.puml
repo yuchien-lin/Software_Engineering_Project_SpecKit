@@ -72,4 +72,23 @@ worksheetParser --> sheetsService : 使用
 sheetsService ..> Worksheet : 回傳
 config --> sheetsService : 提供 keyPath 與 folderId
 
+class questionsRoutes {
+  ' Express Router，所有端點均套用 requireTeacher
+  + GET /api/teacher/worksheets
+  + POST /api/teacher/import
+  + GET /api/teacher/questions
+  + PATCH /api/teacher/questions/:questionNumber/open
+  + PATCH /api/teacher/questions/:questionNumber/finish
+}
+
+class accessControl {
+  + requireTeacher(req, res, next): void
+}
+
+questionsRoutes --> accessControl : requireTeacher
+questionsRoutes --> sheetsService : listWorksheets\ncreateDriveClient / createSheetsClient
+questionsRoutes --> worksheetParser : parseWorksheet
+questionsRoutes --> questionsStore : setWorksheet / getAll\nupdateStatus / hasOpenQuestion
+questionsRoutes --> config : googleFolderId
+
 @enduml
