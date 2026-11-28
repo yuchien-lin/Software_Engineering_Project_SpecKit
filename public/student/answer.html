@@ -75,6 +75,7 @@
     function sendWithRetry(entries, retryCount) {
       const TIMEOUT_MS = 3000;
       const MAX_RETRIES = 3;
+      const startTime = Date.now();
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -105,7 +106,8 @@
           clearTimeout(timer);
           if (retryCount < MAX_RETRIES) {
             showOverlay(`傳送中…（第 ${retryCount + 1} 次重試）`, 'status-sending');
-            setTimeout(() => sendWithRetry(entries, retryCount + 1), TIMEOUT_MS);
+            const delay = Math.max(0, TIMEOUT_MS - (Date.now() - startTime));
+            setTimeout(() => sendWithRetry(entries, retryCount + 1), delay);
           } else {
             // FR-013：連線中斷時保留輸入框與答案內容，訊息顯示於額外區塊
             showOverlay('連線中斷，請重新整理頁面', 'status-invalid');

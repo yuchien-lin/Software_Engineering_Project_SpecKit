@@ -130,9 +130,9 @@
 
 **Purpose**: 人工走過快速驗證指南，確認完整功能鏈路正確。
 
-- [ ] T024 執行完整測試套件：`npm test`（確認 package.json 的 test 指令含所有測試檔）；**003 新增測試**（T018–T023、T026、T030）全部 PASS；**同時確認 001、002 原有測試仍通過**（T008/T015 已以 `if (io)` 防呆，002 無 io 設定時開關題路由不出錯）；回報各測試 PASS/FAIL 結果（Constitution 原則 5）
+- [x] T024 執行完整測試套件：`npm test`（確認 package.json 的 test 指令含所有測試檔）；**003 新增測試**（T018–T023、T026、T030）全部 PASS；**同時確認 001、002 原有測試仍通過**（T008/T015 已以 `if (io)` 防呆，002 無 io 設定時開關題路由不出錯）；回報各測試 PASS/FAIL 結果（Constitution 原則 5）
 - [ ] T025 依 `specs/003-buzzer-submit-judge/quickstart.md` 人工走過以下情境並確認所有預期結果正確：情境 A（自動跳轉，**計時確認 2 秒內完成**，SC-001）；情境 B（單題送出）；情境 C（題組 + 300 字驗證）；情境 D（關題鎖定）；情境 E（自動重送）；情境 F（重整恢復）；情境 G（Session 過期）；情境 H（重複送出只採第一筆）；情境 I（同組兩人各自送出）；情境 K（壓力測試）；**額外驗證**：學生正在作答頁時教師開放新題目，確認作答頁不跳轉不打斷（FR-003）
-- [ ] T027 [P] implement 完成後，逐一比對 `diagrams/003/003-class.puml`、`diagrams/003/003-sequence.puml`、`diagrams/003/003-component.puml` 中的方法名稱、參數、欄位名稱與實際程式碼是否一致；若有不符則更新對應 `.puml` 並重新產生 PNG（Constitution 原則 1）
+- [x] T027 [P] implement 完成後，逐一比對 `diagrams/003/003-class.puml`、`diagrams/003/003-sequence.puml`、`diagrams/003/003-component.puml` 中的方法名稱、參數、欄位名稱與實際程式碼是否一致；若有不符則更新對應 `.puml` 並重新產生 PNG（Constitution 原則 1）
 
 ---
 
@@ -158,6 +158,14 @@
 **原因**: 人工驗證發現網路離線時按「搶答！」，「連線中斷，請重新整理頁面」訊息呼叫 `showStatus()` 覆蓋整個 `form-area`，導致輸入框與答案消失，違反 FR-013。
 
 - [x] T031 修正 `public/student/answer.html`：「連線中斷，請重新整理頁面」以額外區塊顯示，不替換作答區，確保輸入框與答案內容保留在畫面上（FR-013）；「傳送中…」與重試訊息同樣以額外區塊顯示；「已送出」「已截止」「未計入」等最終狀態仍可替換作答區（此時答案已無需保留）
+
+---
+
+## 修正：重送間隔
+
+**原因**: 人工驗證發現重送間隔不符 spec FR-013。伺服器無回應時，請求逾時 3 秒後 `.catch()` 再等 3 秒，實際間隔 6 秒；網路立刻中斷時，`.catch()` 等 3 秒，間隔才正確。應改為每次送出起算滿 3 秒就重送，不論是逾時還是立刻失敗，間隔均為 3 秒。
+
+- [x] T032 修正 `public/student/answer.html` `sendWithRetry`：在函式起始記錄 `const startTime = Date.now()`，於 `.catch()` 中計算 `const delay = Math.max(0, TIMEOUT_MS - (Date.now() - startTime))`，以 `delay` 取代原本固定的 `TIMEOUT_MS` 作為 `setTimeout` 延遲，確保每次重送間隔恰好 3 秒（逾時立刻重送、立刻失敗等候剩餘時間）；不影響 T031 的 `showOverlay`/`showStatus` 行為、`question:finish` 處理、已送出/已截止/未計入顯示（FR-013）
 
 ---
 
