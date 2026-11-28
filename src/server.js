@@ -60,11 +60,15 @@ io.on('connection', (socket) => {
   socketsStore.set(studentId, socket);
 
   socket.on('disconnect', () => {
-    const s = studentsStore.get(studentId);
-    if (s) {
-      s.connectionStatus = 'offline';
+    // 只在 socketsStore 中記錄的仍是此 socket 時才更新狀態，
+    // 避免換頁時舊 socket 較晚斷線而蓋掉新頁面的紀錄
+    if (socketsStore.get(studentId) === socket) {
+      const s = studentsStore.get(studentId);
+      if (s) {
+        s.connectionStatus = 'offline';
+      }
+      socketsStore.del(studentId);
     }
-    socketsStore.del(studentId);
   });
 });
 

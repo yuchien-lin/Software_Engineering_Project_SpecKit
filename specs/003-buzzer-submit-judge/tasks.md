@@ -161,6 +161,18 @@
 
 ---
 
+## 修正：Session 過期通知
+
+**原因**: 人工驗證發現 Session 過期後，學生作答頁與教師控制台不會自動顯示「登入已過期」並導向登入頁，不符 FR-015。
+- 學生端：換頁時舊 socket 較晚斷線，斷線處理執行 `socketsStore.del(studentId)` 刪掉新頁面的 socket 紀錄，導致過期掃描找不到學生、收不到 `session:expired`。
+- 教師端：控制台各 API 呼叫收到 403 + 過期錯誤時只顯示在畫面上，不自動導向登入頁。
+
+- [x] T033 修正 `src/server.js` Socket.IO 斷線處理：`disconnect` 回呼中，`connectionStatus` 改為 `'offline'` 與 `socketsStore.del(studentId)` 均需先確認 `socketsStore.get(studentId) === socket`（同一個 socket 實例）再執行，避免換頁時舊 socket 斷線覆蓋新頁面的 socket 紀錄（此修正無法以現有 node:test 框架自動測試，僅人工驗證）
+- [x] T034 修正 `public/teacher/console.html`
+- [x] T035 修正 `public/student/waiting.html`、`public/student/questions.html`、`public/student/answer.html`：移除 `session:expired` 事件處理中的 `alert()`，改為直接執行 `location.href = '/student/login?expired=1'`（登入頁已依 `?expired=1` 顯示「登入已過期，請重新登入」，不需額外 alert）；`session:kicked` 的 `alert` 保留不改（FR-014）：(1) 新增輔助函式 `redirectIfExpired(status, data)`，當 `status === 403` 且 `data.error` 含「過期」時導向 `/teacher/login?expired=1` 並回傳 `true`；(2) 所有 API 呼叫（`loadQuestions`、`loadWorksheets`、`patchQuestion`、`importWorksheet`、連結匯入）在解析 JSON 後立即呼叫 `redirectIfExpired`，若回傳 `true` 則 `return`；(3) 頁面載入後以 `setInterval` 每 60 秒呼叫 `GET /api/teacher/questions`，若觸發過期條件則 `redirectIfExpired` 自動導向（此修正為前端行為，僅人工驗證）
+
+---
+
 ## 修正：重送間隔
 
 **原因**: 人工驗證發現重送間隔不符 spec FR-013。伺服器無回應時，請求逾時 3 秒後 `.catch()` 再等 3 秒，實際間隔 6 秒；網路立刻中斷時，`.catch()` 等 3 秒，間隔才正確。應改為每次送出起算滿 3 秒就重送，不論是逾時還是立刻失敗，間隔均為 3 秒。

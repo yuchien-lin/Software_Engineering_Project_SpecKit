@@ -99,8 +99,7 @@
       location.href = '/student/login';
     });
 
-    socket.on('session:expired', (data) => {
-      alert(data && data.reason ? data.reason : '登入已過期，請重新登入');
+    socket.on('session:expired', () => {
       location.href = '/student/login?expired=1';
     });
   </script>
