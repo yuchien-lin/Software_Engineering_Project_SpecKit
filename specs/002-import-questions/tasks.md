@@ -48,14 +48,14 @@
 
 ### 後端：學習單解析服務
 
-- [ ] T008 建立 `src/services/worksheetParser.js`：實作合併儲存格展開演算法（`expandMerges(values, merges)` → 回傳展開後的 `String[][]`，不存在的格子以 `""` 填補；存取方式一律用 `row[col] ?? ""`）
-- [ ] T009 `src/services/worksheetParser.js`：實作表頭偵測（`findHeaderRow(grid)` → 掃描每列找第一列含「題號」的 `headerRow` 與 `qNumCol`；找不到則拋出「找不到題號欄，請確認學習單格式正確」）；同一列找 `answerStartCol`（包含「作答」的欄）；找不到則拋出「找不到作答欄，請確認學習單格式正確」
-- [ ] T010 `src/services/worksheetParser.js`：實作題目分組（`parseQuestions(grid, headerRow, qNumCol, answerStartCol)` → 從 `headerRow+1` 逐列掃描；空白列（qNumCol 與作答範圍均空）直接跳過；題組小題標記以 `/^[(（]\d+[)）]$/` 比對（trim 後），作答格 = `answerStartCol+1`；單題作答格 = `answerStartCol`；回傳 `ParsedQuestion[]`，無題目時拋出「學習單中沒有任何題目」）
-- [ ] T011 `src/services/worksheetParser.js`：匯出主入口 `parseWorksheet({ spreadsheetId, sheetsClient })` → 依序呼叫 `spreadsheets.values.get`（取 values）、`spreadsheets.get`（取 merges）、`expandMerges`、`findHeaderRow`、`parseQuestions`；`sheetsClient` 以參數注入（測試時可傳假物件）；包含固定間隔重試邏輯：連線失敗最多重試 2 次，每次等待 2 秒（FR-015）；全部失敗後拋出「無法連線至雲端服務，請稍後再試」
+- [x] T008 建立 `src/services/worksheetParser.js`：實作合併儲存格展開演算法（`expandMerges(values, merges)` → 回傳展開後的 `String[][]`，不存在的格子以 `""` 填補；存取方式一律用 `row[col] ?? ""`）
+- [x] T009 `src/services/worksheetParser.js`：實作表頭偵測（`findHeaderRow(grid)` → 掃描每列找第一列含「題號」的 `headerRow` 與 `qNumCol`；找不到則拋出「找不到題號欄，請確認學習單格式正確」）；同一列找 `answerStartCol`（包含「作答」的欄）；找不到則拋出「找不到作答欄，請確認學習單格式正確」
+- [x] T010 `src/services/worksheetParser.js`：實作題目分組（`parseQuestions(grid, headerRow, qNumCol, answerStartCol)` → 從 `headerRow+1` 逐列掃描；空白列（qNumCol 與作答範圍均空）直接跳過；題組小題標記以 `/^[(（]\d+[)）]$/` 比對（trim 後），作答格 = `answerStartCol+1`；單題作答格 = `answerStartCol`；回傳 `ParsedQuestion[]`，無題目時拋出「學習單中沒有任何題目」）
+- [x] T011 `src/services/worksheetParser.js`：匯出主入口 `parseWorksheet({ spreadsheetId, sheetsClient })` → 依序呼叫 `spreadsheets.values.get`（取 values）、`spreadsheets.get`（取 merges）、`expandMerges`、`findHeaderRow`、`parseQuestions`；`sheetsClient` 以參數注入（測試時可傳假物件）；包含固定間隔重試邏輯：連線失敗最多重試 2 次，每次等待 2 秒（FR-015）；全部失敗後拋出「無法連線至雲端服務，請稍後再試」
 
 ### 後端：worksheetParser 測試
 
-- [ ] T012 [P] 建立 `test/worksheetParser.test.js`：
+- [x] T012 [P] 建立 `test/worksheetParser.test.js`：
   - 表頭不在第一列時仍能正確找到 `headerRow` 與 `qNumCol`
   - 合併儲存格展開（題號跨多列、作答表頭跨兩欄、單題作答格跨兩欄）
   - 單題解析：`answerCells` 長度為 1，`columnIndex === answerStartCol`，`subLabel === ""`
@@ -73,11 +73,11 @@
 
 ### 後端：Drive 資料夾清單服務
 
-- [ ] T013 `src/services/sheetsService.js`：新增 `listWorksheets(driveClient, folderId)` → 呼叫 `drive.files.list`，篩選 `mimeType=application/vnd.google-apps.spreadsheet`；`folderId` 為空時拋出「尚未設定雲端資料夾，請聯絡系統管理員設定環境變數」；無結果時拋出「資料夾中沒有可用的學習單」；無讀取權限（403）時拋出「無法讀取雲端資料夾，請確認服務帳戶已取得存取權限」；包含固定間隔重試（同 T011 規格）
+- [x] T013 `src/services/sheetsService.js`：新增 `listWorksheets(driveClient, folderId)` → 呼叫 `drive.files.list`，篩選 `mimeType=application/vnd.google-apps.spreadsheet`；`folderId` 為空時拋出「尚未設定雲端資料夾，請聯絡系統管理員設定環境變數」；無結果時拋出「資料夾中沒有可用的學習單」；無讀取權限（403）時拋出「無法讀取雲端資料夾，請確認服務帳戶已取得存取權限」；包含固定間隔重試（同 T011 規格）
 
 ### 後端：sheetsService 測試
 
-- [ ] T014 [P] 建立 `test/sheetsService.test.js`（以假 driveClient / sheetsClient 注入）：
+- [x] T014 [P] 建立 `test/sheetsService.test.js`（以假 driveClient / sheetsClient 注入）：
   - 列出資料夾中的學習單（模擬正常回應）
   - 資料夾無學習單時拋出正確錯誤
   - 連線失敗後自動重試 2 次（每次間隔 2 秒）
@@ -85,15 +85,15 @@
 
 ### 後端：API 路由
 
-- [ ] T015 建立 `src/routes/questions.js`：實作 `GET /api/teacher/worksheets`（呼叫 `listWorksheets`，回傳 `{ ok, worksheets }` 或對應錯誤）；掛載 `requireTeacher` 中介層
-- [ ] T016 `src/routes/questions.js`：實作 `POST /api/teacher/import`（接受 `{ spreadsheetId }` 或 `{ url }`；若提供 url 則以正規式 `/spreadsheets\/d\/([a-zA-Z0-9_-]+)/` 擷取 id；`hasOpenQuestion()` 為 true 時回傳 409「有題目正在開放中，請先停止所有開放中的題目後再重新匯入」；解析成功後呼叫 `setWorksheet`；回傳 `{ ok, questions }`）
-- [ ] T017 [P] `src/routes/questions.js`（依賴 T005，不依賴 T015/T016）：實作 `GET /api/teacher/questions`（回傳 `{ ok, worksheetId, questions }`）
-- [ ] T018 `src/server.js`：掛載 `questions` 路由至 `/api/teacher`
+- [x] T015 建立 `src/routes/questions.js`：實作 `GET /api/teacher/worksheets`（呼叫 `listWorksheets`，回傳 `{ ok, worksheets }` 或對應錯誤）；掛載 `requireTeacher` 中介層
+- [x] T016 `src/routes/questions.js`：實作 `POST /api/teacher/import`（接受 `{ spreadsheetId }` 或 `{ url }`；若提供 url 則以正規式 `/spreadsheets\/d\/([a-zA-Z0-9_-]+)/` 擷取 id；`hasOpenQuestion()` 為 true 時回傳 409「有題目正在開放中，請先停止所有開放中的題目後再重新匯入」；解析成功後呼叫 `setWorksheet`；回傳 `{ ok, questions }`）
+- [x] T017 [P] `src/routes/questions.js`（依賴 T005，不依賴 T015/T016）：實作 `GET /api/teacher/questions`（回傳 `{ ok, worksheetId, questions }`）
+- [x] T018 `src/server.js`：掛載 `questions` 路由至 `/api/teacher`
 
 ### 前端
 
-- [ ] T019 在 `public/teacher/console.html`（或現有教師控制台頁面）新增「學習單清單」區塊：頁面載入時呼叫 `GET /api/teacher/worksheets`，將學習單名稱渲染為可點選清單；點選後呼叫 `POST /api/teacher/import`，成功後更新題目列表區塊
-- [ ] T020 [P] 前端錯誤訊息顯示：所有 API 回應的 `ok: false` 均在頁面上以繁體中文顯示 `error` 欄位內容；資料夾設定未填寫時顯示對應提示
+- [x] T019 在 `public/teacher/console.html`（或現有教師控制台頁面）新增「學習單清單」區塊：頁面載入時呼叫 `GET /api/teacher/worksheets`，將學習單名稱渲染為可點選清單；點選後呼叫 `POST /api/teacher/import`，成功後更新題目列表區塊
+- [x] T020 [P] 前端錯誤訊息顯示：所有 API 回應的 `ok: false` 均在頁面上以繁體中文顯示 `error` 欄位內容；資料夾設定未填寫時顯示對應提示
 
 **Checkpoint**: User Story 1 完整可用：清單出現、點選、題目列表顯示，所有測試通過
 
