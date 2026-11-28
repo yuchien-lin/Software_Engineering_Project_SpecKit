@@ -1,4 +1,8 @@
 node_modules/
+dist/
+build/
+*.log
+npm-debug.log*
 credentials.json
 .env
 plantuml.jar

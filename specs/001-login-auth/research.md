@@ -78,8 +78,8 @@
 
 | 套件 | 版本（固定） | 用途 | 來源 | 授權 |
 |------|------------|------|------|------|
-| express | 4.21.2 | HTTP 伺服器與路由 | npm | MIT |
-| express-session | 1.18.1 | Session 管理 | npm | MIT |
+| express | 4.22.3 | HTTP 伺服器與路由 | npm | MIT |
+| express-session | 1.19.0 | Session 管理 | npm | MIT |
 | socket.io | 4.8.1 | 即時雙向通訊 | npm | MIT |
 | dotenv | 16.4.7 | 讀取 .env 環境變數 | npm | BSD-2-Clause |
 

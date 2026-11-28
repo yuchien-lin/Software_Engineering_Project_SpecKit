@@ -17,8 +17,8 @@
 **語言/版本**: Node.js v20+（內建 `crypto`、`node:test`）
 
 **主要相依套件**:
-- `express@4.21.2`（HTTP 伺服器與路由）
-- `express-session@1.18.1`（Session 管理，HttpOnly Cookie）
+- `express@4.22.3`（HTTP 伺服器與路由）
+- `express-session@1.19.0`（Session 管理，HttpOnly Cookie）
 - `socket.io@4.8.1`（即時雙向通訊）
 - `dotenv@16.4.7`（讀取 `.env`）
 

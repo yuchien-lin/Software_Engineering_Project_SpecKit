@@ -1,0 +1,18 @@
+// 教師存取控制（三向分支）
+function requireTeacher(req, res, next) {
+  const s = req.session;
+  if (!s || !s.userId) return res.redirect('/teacher/login');
+  if (s.role === 'student') return res.status(403).send('權限不足');
+  if (Date.now() > s.expiresAt) return res.redirect('/teacher/login?expired=1');
+  return next();
+}
+
+// 學生存取控制（二向分支）
+function requireStudent(req, res, next) {
+  const s = req.session;
+  if (!s || !s.userId) return res.redirect('/student/login');
+  if (Date.now() > s.expiresAt) return res.redirect('/student/login?expired=1');
+  return next();
+}
+
+module.exports = { requireTeacher, requireStudent };

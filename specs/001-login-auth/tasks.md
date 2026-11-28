@@ -13,11 +13,11 @@
 
 **目的**：建立專案目錄結構與設定環境
 
-- [ ] T001 建立 `src/`、`src/middleware/`、`src/routes/`、`src/services/`、`src/store/`、`public/teacher/`、`public/student/`、`test/` 目錄結構（依 plan.md 專案結構）
-- [ ] T002 建立 `package.json`，宣告相依套件固定版本：express@4.21.2、express-session@1.18.1、socket.io@4.8.1、dotenv@16.4.7（來源：npm，授權見 research.md 決策 6）；於 `"scripts"` 設定 `"start": "node src/server.js"` 與 `"test": "node --test"`；執行 `npm install`
-- [ ] T003 安裝完成後執行 `npm audit`，確認無 high/critical 等級漏洞後再繼續
-- [ ] T004 [P] 建立 `.env.example`，列出 `TEACHER_ACCOUNT`、`TEACHER_PASSWORD`、`SESSION_SECRET` 三個鍵但不填入真實值；建立 `.env` 並填入本機測試用值（`.env` 加入 `.gitignore`）
-- [ ] T005 建立 `src/config.js`：啟動時讀取 `process.env.TEACHER_ACCOUNT`、`TEACHER_PASSWORD`、`SESSION_SECRET`；任一缺失則輸出錯誤訊息（不含值本身）並呼叫 `process.exit(1)`（需在 T002 npm install 完成後方可執行）
+- [x] T001 建立 `src/`、`src/middleware/`、`src/routes/`、`src/services/`、`src/store/`、`public/teacher/`、`public/student/`、`test/` 目錄結構（依 plan.md 專案結構）
+- [x] T002 建立 `package.json`，宣告相依套件固定版本：express@4.22.3、express-session@1.19.0、socket.io@4.8.1、dotenv@16.4.7（來源：npm，授權見 research.md 決策 6；npm audit 後升級至安全版本）；於 `"scripts"` 設定 `"start": "node src/server.js"` 與 `"test": "node --test"`；執行 `npm install`
+- [x] T003 安裝完成後執行 `npm audit`，確認無 high/critical 等級漏洞後再繼續
+- [x] T004 [P] 建立 `.env.example`，列出 `TEACHER_ACCOUNT`、`TEACHER_PASSWORD`、`SESSION_SECRET` 三個鍵但不填入真實值；建立 `.env` 並填入本機測試用值（`.env` 加入 `.gitignore`）
+- [x] T005 建立 `src/config.js`：啟動時讀取 `process.env.TEACHER_ACCOUNT`、`TEACHER_PASSWORD`、`SESSION_SECRET`；任一缺失則輸出錯誤訊息（不含值本身）並呼叫 `process.exit(1)`（需在 T002 npm install 完成後方可執行）
 
 **Checkpoint**：專案可執行 `node src/server.js` 而不報錯（伺服器尚未啟動亦可，能讀到環境變數即通過）
 
@@ -27,11 +27,11 @@
 
 **目的**：所有使用者故事共用的核心基礎設施；**此 Phase 完成前不得開始任何 US**
 
-- [ ] T006 建立 `src/store/students.js`：匯出 `students` Map（key: studentId 字串、value: `{ studentId, group, connectionStatus, firstLoginAt }`）；匯出 CRUD 輔助函式（`get`、`set`、`delete`）
-- [ ] T007 [P] 建立 `src/services/sessionManager.js`：實作 `createSession(req, userId, role)`（寫入 `req.session.userId`、`req.session.role`、`req.session.expiresAt = Date.now() + 4 * 3600 * 1000`）；實作 `destroySession(req)`；實作 `destroyByUserId(sessionStore, userId, cb)`（使用 `sessionStore.all(callback)` 非同步 API 取得所有 Session 後，篩選 `session.userId === userId` 的項目，逐一呼叫 `sessionStore.destroy(sid, cb)` 踢除；禁止直接存取 `store.sessions` 內部屬性，該屬性為非公開 API，升級後可能靜默失效）
-- [ ] T008 [P] 建立 `src/services/inputValidator.js`（對應組件圖「輸入格式驗證模組」）：實作 `validateStudentId(val)` → `{ ok, error }`（規則：trim 後不可空白；`val.length ≤ 10`，否則傳回「學號長度不可超過 10 個字」）；實作 `validateGroup(val)` → `{ ok, error }`（規則：`Number.isInteger(Number(val)) && Number(val) >= 1`，否則傳回「組別必須為正整數」）；實作 `validateTeacherFields(account, password)` → `{ ok, error }`（規則：兩欄均 trim 後不可空白，否則傳回「請填寫帳號與密碼」）
-- [ ] T009 建立 `src/server.js`：初始化 Express app、express-session（`cookie.httpOnly: true`、`cookie.maxAge: 24 * 3600 * 1000`、`resave: false`、`saveUninitialized: false`）、Socket.IO server；掛載 `public/` 靜態目錄；設定 JSON body-parser；啟動 `localhost:3000`
-- [ ] T010 建立 `src/middleware/accessControl.js`（對應組件圖「存取控制中介層」）：實作 `requireTeacher(req, res, next)` — （1）無 Session（`!req.session.userId`）→ `res.redirect('/teacher/login')`；（2）`session.role === 'student'` → `res.status(403).send('權限不足')`；（3）`Date.now() > session.expiresAt` → `res.redirect('/teacher/login?expired=1')`（登入頁偵測 `?expired=1` 顯示「登入已過期，請重新登入」，見 T013）；（4）有效教師 Session → `next()`；實作 `requireStudent(req, res, next)` — （1）無 Session（`!req.session.userId`）→ `res.redirect('/student/login')`（靜默導向，不顯示過期訊息）；（2）`Date.now() > session.expiresAt` → `res.redirect('/student/login?expired=1')`；（3）有效學生 Session → `next()`
+- [x] T006 建立 `src/store/students.js`：匯出 `students` Map（key: studentId 字串、value: `{ studentId, group, connectionStatus, firstLoginAt }`）；匯出 CRUD 輔助函式（`get`、`set`、`delete`）
+- [x] T007 [P] 建立 `src/services/sessionManager.js`：實作 `createSession(req, userId, role)`（寫入 `req.session.userId`、`req.session.role`、`req.session.expiresAt = Date.now() + 4 * 3600 * 1000`）；實作 `destroySession(req)`；實作 `destroyByUserId(sessionStore, userId, cb)`（使用 `sessionStore.all(callback)` 非同步 API 取得所有 Session 後，篩選 `session.userId === userId` 的項目，逐一呼叫 `sessionStore.destroy(sid, cb)` 踢除；禁止直接存取 `store.sessions` 內部屬性，該屬性為非公開 API，升級後可能靜默失效）
+- [x] T008 [P] 建立 `src/services/inputValidator.js`（對應組件圖「輸入格式驗證模組」）：實作 `validateStudentId(val)` → `{ ok, error }`（規則：trim 後不可空白；`val.length ≤ 10`，否則傳回「學號長度不可超過 10 個字」）；實作 `validateGroup(val)` → `{ ok, error }`（規則：`Number.isInteger(Number(val)) && Number(val) >= 1`，否則傳回「組別必須為正整數」）；實作 `validateTeacherFields(account, password)` → `{ ok, error }`（規則：兩欄均 trim 後不可空白，否則傳回「請填寫帳號與密碼」）
+- [x] T009 建立 `src/server.js`：初始化 Express app、express-session（`cookie.httpOnly: true`、`cookie.maxAge: 24 * 3600 * 1000`、`resave: false`、`saveUninitialized: false`）、Socket.IO server；掛載 `public/` 靜態目錄；設定 JSON body-parser；啟動 `localhost:3000`
+- [x] T010 建立 `src/middleware/accessControl.js`（對應組件圖「存取控制中介層」）：實作 `requireTeacher(req, res, next)` — （1）無 Session（`!req.session.userId`）→ `res.redirect('/teacher/login')`；（2）`session.role === 'student'` → `res.status(403).send('權限不足')`；（3）`Date.now() > session.expiresAt` → `res.redirect('/teacher/login?expired=1')`（登入頁偵測 `?expired=1` 顯示「登入已過期，請重新登入」，見 T013）；（4）有效教師 Session → `next()`；實作 `requireStudent(req, res, next)` — （1）無 Session（`!req.session.userId`）→ `res.redirect('/student/login')`（靜默導向，不顯示過期訊息）；（2）`Date.now() > session.expiresAt` → `res.redirect('/student/login?expired=1')`；（3）有效學生 Session → `next()`
 
 **Checkpoint**：`src/server.js` 可啟動，`/teacher/login` 與 `/student/login` 路徑可回應（即使頁面尚未實作）
 

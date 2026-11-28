@@ -1,0 +1,16 @@
+{
+  "name": "classroom-quiz",
+  "version": "1.0.0",
+  "description": "課堂搶答系統",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "dotenv": "16.4.7",
+    "express": "4.22.3",
+    "express-session": "1.19.0",
+    "socket.io": "4.8.1"
+  }
+}
