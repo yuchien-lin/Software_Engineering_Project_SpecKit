@@ -6,6 +6,7 @@ const { Server } = require('socket.io');
 const path = require('path');
 const teacherRouter = require('./routes/teacher');
 const studentRouter = require('./routes/student');
+const questionsRouter = require('./routes/questions');
 const studentsStore = require('./store/students');
 const socketsStore = require('./store/sockets');
 
@@ -31,6 +32,7 @@ io.engine.use(sessionMiddleware);
 
 app.use(teacherRouter);
 app.use(studentRouter);
+app.use(questionsRouter);
 
 // Socket.IO 認證中介層：握手時驗證 Session 有效且角色=學生
 io.use((socket, next) => {

@@ -1,0 +1,82 @@
+const express = require('express');
+const { requireTeacher } = require('../middleware/accessControl');
+const { createDriveClient, createSheetsClient, listWorksheets } = require('../services/sheetsService');
+const { parseWorksheet } = require('../services/worksheetParser');
+const store = require('../store/questions');
+const config = require('../config');
+
+const router = express.Router();
+
+// T015: GET /api/teacher/worksheets
+router.get('/api/teacher/worksheets', requireTeacher, async (req, res) => {
+  try {
+    const driveClient = createDriveClient(config.googleKeyPath);
+    const worksheets = await listWorksheets(driveClient, config.googleFolderId);
+    res.json({ ok: true, worksheets });
+  } catch (err) {
+    const statusCode = err.status ?? err.code;
+    const status = statusCode === 403 ? 403 : 500;
+    res.status(status).json({ ok: false, error: err.message });
+  }
+});
+
+// T016: POST /api/teacher/import
+router.post('/api/teacher/import', requireTeacher, async (req, res) => {
+  let spreadsheetId = req.body.spreadsheetId;
+  if (!spreadsheetId && req.body.url) {
+    const m = req.body.url.match(/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+    if (!m) {
+      return res.status(400).json({ ok: false, error: '連結格式有誤，請貼上有效的 Google Sheets 連結' });
+    }
+    spreadsheetId = m[1];
+  }
+  if (!spreadsheetId) {
+    return res.status(400).json({ ok: false, error: '請提供 spreadsheetId 或 url' });
+  }
+  if (store.hasOpenQuestion()) {
+    return res.status(409).json({ ok: false, error: '有題目正在開放中，請先停止所有開放中的題目後再重新匯入' });
+  }
+  try {
+    const sheetsClient = createSheetsClient(config.googleKeyPath);
+    const questions = await parseWorksheet({ spreadsheetId, sheetsClient });
+    store.setWorksheet(spreadsheetId, questions);
+    res.json({ ok: true, questions: store.getAll() });
+  } catch (err) {
+    const statusCode = err.status ?? err.code;
+    if (statusCode === 403 || statusCode === 404) {
+      return res.status(403).json({ ok: false, error: '無法讀取學習單，請確認服務帳戶已取得試算表存取權限' });
+    }
+    res.status(422).json({ ok: false, error: err.message });
+  }
+});
+
+// T017: GET /api/teacher/questions（依賴 store，不依賴 parser）
+router.get('/api/teacher/questions', requireTeacher, (req, res) => {
+  res.json({ ok: true, worksheetId: store.getWorksheetId(), questions: store.getAll() });
+});
+
+// T023: PATCH /api/teacher/questions/:questionNumber/open
+router.patch('/api/teacher/questions/:questionNumber/open', requireTeacher, (req, res) => {
+  const q = store.get(req.params.questionNumber);
+  if (!q) return res.status(404).json({ ok: false, error: '找不到指定題目' });
+  try {
+    const updated = store.updateStatus(req.params.questionNumber, 'OPEN');
+    res.json({ ok: true, questionNumber: updated.questionNumber, status: updated.status });
+  } catch (err) {
+    res.status(409).json({ ok: false, error: err.message });
+  }
+});
+
+// T024: PATCH /api/teacher/questions/:questionNumber/finish
+router.patch('/api/teacher/questions/:questionNumber/finish', requireTeacher, (req, res) => {
+  const q = store.get(req.params.questionNumber);
+  if (!q) return res.status(404).json({ ok: false, error: '找不到指定題目' });
+  try {
+    const updated = store.updateStatus(req.params.questionNumber, 'FINISHED');
+    res.json({ ok: true, questionNumber: updated.questionNumber, status: updated.status });
+  } catch (err) {
+    res.status(409).json({ ok: false, error: err.message });
+  }
+});
+
+module.exports = router;

@@ -1,0 +1,75 @@
+@startuml 002-class
+title 匯入題目與題目開關 — 類別圖
+
+skinparam classAttributeIconSize 0
+
+class config {
+  + googleKeyPath: String
+  + googleFolderId: String
+  ' 缺少必要變數時 process.exit(1)
+}
+
+class worksheetParser {
+  + expandMerges(values, merges): String[][]
+  + findHeaderRow(grid): \{headerRow, qNumCol, answerStartCol\}
+  + parseQuestions(grid, headerRow, qNumCol, answerStartCol): ParsedQuestion[]
+  + parseWorksheet(\{spreadsheetId, sheetsClient\}): ParsedQuestion[]
+}
+
+class sheetsService {
+  + createDriveClient(keyPath): DriveClient
+  + createSheetsClient(keyPath): SheetsClient
+  + withRetry(fn, retries, delayMs): any
+  + listWorksheets(driveClient, folderId): Worksheet[]
+}
+
+class questionsStore {
+  - worksheetId: String | null
+  - questions: Map<String, Question>
+  + setWorksheet(worksheetId, parsedQuestions): void
+  + getAll(): Question[]
+  + get(questionNumber): Question
+  + updateStatus(questionNumber, newStatus): Question
+  + hasOpenQuestion(): Boolean
+  + isQuestionOpen(questionNumber): Boolean
+  + clear(): void
+  + getWorksheetId(): String | null
+}
+
+class Question {
+  + questionNumber: String
+  + status: QuestionStatus
+  + answerCells: AnswerCell[]
+}
+
+class AnswerCell {
+  + rowIndex: Integer
+  + columnIndex: Integer
+  + subLabel: String
+}
+
+note right of AnswerCell
+  subLabel：單題為 ""，
+  題組為 "(1)"、"(2)" 等
+end note
+
+class Worksheet {
+  + id: String
+  + name: String
+}
+
+enum QuestionStatus {
+  CLOSED    ' 尚未開放
+  OPEN      ' 開放中
+  FINISHED  ' 已結束（終態，不可重新開放）
+}
+
+Question --> QuestionStatus
+Question "1" *-- "1..*" AnswerCell : 擁有
+questionsStore "1" *-- "0..*" Question : 儲存
+worksheetParser ..> Question : 建立
+worksheetParser --> sheetsService : 使用
+sheetsService ..> Worksheet : 回傳
+config --> sheetsService : 提供 keyPath 與 folderId
+
+@enduml

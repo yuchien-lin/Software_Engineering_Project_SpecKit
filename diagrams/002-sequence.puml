@@ -1,0 +1,88 @@
+@startuml 002-sequence
+title 匯入題目與題目開關 — 時序圖
+
+actor 教師 as Teacher
+participant "題目管理頁面" as UI
+participant "題目管理 API\n(後端)" as API
+participant "權限驗證\n中介層" as Auth
+participant "學習單解析服務" as Parser
+participant "雲端試算表\n存取服務" as GSheets
+participant "應用程式資料\n（記憶體 Map）" as DB
+
+== 從資料夾選取學習單並匯入 ==
+
+Teacher -> UI : 進入題目管理頁面
+UI -> API : GET /api/teacher/worksheets
+API -> Auth : requireTeacher
+Auth --> API : 通過
+API -> API : 讀取 config.googleFolderId
+API -> GSheets : listWorksheets(driveClient, folderId)
+GSheets --> API : Worksheet[]
+API --> UI : { ok, worksheets }
+UI --> Teacher : 下拉選單顯示學習單名稱
+
+Teacher -> UI : 選擇學習單後按「匯入」
+UI -> API : POST /api/teacher/import { spreadsheetId }
+API -> Auth : requireTeacher
+Auth --> API : 通過
+API -> DB : hasOpenQuestion()
+DB --> API : false
+API -> Parser : parseWorksheet({ spreadsheetId, sheetsClient })
+Parser -> GSheets : spreadsheets.values.get
+GSheets --> Parser : values[][]
+Parser -> GSheets : spreadsheets.get（取 merges）
+GSheets --> Parser : merges[]
+Parser -> Parser : expandMerges()\nfindHeaderRow()\nparseQuestions()
+Parser --> API : ParsedQuestion[]
+API -> DB : setWorksheet(spreadsheetId, questions)
+API --> UI : { ok, questions }
+UI --> Teacher : 渲染題目列表（含狀態標籤與按鈕）
+
+== 貼上學習單連結匯入 ==
+
+Teacher -> UI : 貼上連結，前端驗證含 spreadsheets/d/
+UI -> API : POST /api/teacher/import { url }
+API -> Auth : requireTeacher
+Auth --> API : 通過
+API -> API : 正規式擷取 spreadsheetId
+API -> DB : hasOpenQuestion()
+DB --> API : false
+API -> Parser : parseWorksheet({ spreadsheetId, sheetsClient })
+Parser -> GSheets : 同上（values + merges）
+Parser --> API : ParsedQuestion[]
+API -> DB : setWorksheet(spreadsheetId, questions)
+API --> UI : { ok, questions }
+UI --> Teacher : 渲染題目列表
+
+== 開啟個別題目 ==
+
+Teacher -> UI : 點選某題「開始」按鈕
+UI -> API : PATCH /api/teacher/questions/:questionNumber/open
+API -> Auth : requireTeacher
+Auth --> API : 通過
+API -> DB : updateStatus(questionNumber, 'OPEN')
+API --> UI : { ok, questionNumber, status: 'OPEN' }
+UI --> Teacher : 題目狀態變為「開放中」
+
+== 結束個別題目 ==
+
+Teacher -> UI : 點選該題「停止」按鈕
+UI -> API : PATCH /api/teacher/questions/:questionNumber/finish
+API -> Auth : requireTeacher
+Auth --> API : 通過
+API -> DB : updateStatus(questionNumber, 'FINISHED')
+API --> UI : { ok, questionNumber, status: 'FINISHED' }
+UI --> Teacher : 題目狀態變為「已結束」，按鈕不可用
+
+== 重新匯入防護 ==
+
+Teacher -> UI : 嘗試重新匯入（有題目開放中）
+UI -> API : POST /api/teacher/import { spreadsheetId }
+API -> Auth : requireTeacher
+Auth --> API : 通過
+API -> DB : hasOpenQuestion()
+DB --> API : true
+API --> UI : 409 { ok: false, error: "有題目正在開放中..." }
+UI --> Teacher : 顯示錯誤訊息
+
+@enduml
