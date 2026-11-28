@@ -1,0 +1,86 @@
+@startuml 003-component
+title 搶答送出與判定 — 元件圖
+
+skinparam componentStyle rectangle
+skinparam defaultFontName "Noto Sans TC"
+
+package "前端（瀏覽器）" {
+  [學生等待畫面] as StudentWaitingScreen
+  [題目選單頁] as QuestionMenu
+  [作答頁] as AnswerPage
+  [答案輸入元件\n（單題 / 題組）] as AnswerInput
+  [搶答按鈕元件] as BuzzerButton
+  [題目狀態訂閱模組\n（沿用 001 即時通訊機制）] as StatusSubscriber
+}
+
+package "後端（應用程式伺服器）" {
+  [requireStudent\n（accessControl.js，沿用 001）] as RequireStudent
+  [題目狀態查詢 API\n（初次進入 / 重整時呼叫）] as QuestionStatusAPI
+  [搶答送出 API] as SubmitAPI
+  [流水號產生器\n（原子遞增計數器）] as SerialGenerator
+  [送出佇列處理模組\n（依流水號順序）] as QueueProcessor
+  [暫定第一名計算模組] as RankingModule
+  [開題路由\nPATCH .../open\n（questions.js，沿用 002\n⚠ 003 需新增推送邏輯）] as OpenRoute
+  [關題路由\nPATCH .../finish\n（questions.js，沿用 002\n⚠ 003 需新增推送邏輯）] as FinishRoute
+  [Socket.IO (io)\n+ socketsStore\n（server.js，沿用 001）] as SocketPush
+}
+
+storage "應用程式資料" as AppData {
+  [題目與作答格\n（questionsStore，沿用 002）] as QuestionStore
+  [答案佇列\n（SubmitQueue）] as SubmitQueue
+  [答案紀錄\n（AnswerStore）] as AnswerStore
+}
+
+' 前端導向
+StudentWaitingScreen --> StatusSubscriber : 訂閱題目開放事件
+StatusSubscriber --> QuestionMenu : 推送「第一題開放」→ 自動跳轉
+
+QuestionMenu --> StatusSubscriber : 訂閱題目狀態變更
+QuestionMenu --> QuestionStatusAPI : 進入或重整時全量查詢
+QuestionStatusAPI --> QuestionStore : 讀取所有題目狀態
+QuestionStatusAPI --> AnswerStore : 讀取本學生送出狀態
+QuestionMenu --> AnswerPage : 點擊「可作答」按鈕
+
+AnswerPage --> StatusSubscriber : 訂閱「題目截止」事件
+AnswerPage --> QuestionStatusAPI : 進入或重整時查詢該題狀態
+AnswerPage --> AnswerInput : 顯示輸入框（依 AnswerCell.subLabel）
+AnswerInput --> BuzzerButton : 填妥後啟用
+BuzzerButton --> SubmitAPI : 送出答案（session, questionNumber, content）
+
+' 後端收件（順序：流水號 → isQuestionOpen → 格式驗證）
+SubmitAPI --> RequireStudent : 驗證 Session
+SubmitAPI --> SerialGenerator : 取得下一流水號（原子操作）
+SubmitAPI --> QuestionStore : isQuestionOpen(questionNumber)
+SubmitAPI --> AnswerStore : 題目開放且格式合法：記錄 receivedAt（毫秒）+ serialNumber
+SubmitAPI --> SubmitQueue : 題目開放且格式合法：排入佇列
+note right of SubmitAPI
+  格式不符（空白或超過 300 字元）：
+  直接回覆 INVALID，不存入 AnswerStore，不入佇列
+end note
+
+' 後端背景處理
+QueueProcessor --> SubmitQueue : 依 serialNumber 順序取件
+QueueProcessor --> AnswerStore : 去重（同 studentId + questionNumber 只留第一筆）
+QueueProcessor --> RankingModule : 更新暫定第一名
+
+RankingModule --> AnswerStore : 依 adjudicatedAt 排序，相同時 serialNumber 小者優先
+RankingModule --> QuestionStore : 教師停止後佇列清空時確定最終第一名
+
+' 開關題推送（003 需修改 002 的 questions.js 路由）
+OpenRoute --> QuestionStore : updateStatus(questionNumber, 'OPEN')
+OpenRoute --> SocketPush : 推送 question:open 事件（⚠ 003 新增）
+FinishRoute --> QuestionStore : updateStatus(questionNumber, 'FINISHED')
+FinishRoute --> SocketPush : 推送 question:finish 事件（⚠ 003 新增）
+SocketPush --> StatusSubscriber : 廣播至所有已連線學生
+
+note right of SerialGenerator
+  全域唯一遞增整數（number）
+  必須為原子操作，確保並發時無重複
+end note
+
+note right of QueueProcessor
+  adjudicatedAt = receivedAt + 0（本子功能延遲固定為 0）
+  同 studentId + questionNumber 重複只採 serialNumber 最小的第一筆
+end note
+
+@enduml
