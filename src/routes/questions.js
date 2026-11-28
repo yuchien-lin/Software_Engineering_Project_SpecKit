@@ -61,6 +61,8 @@ router.patch('/api/teacher/questions/:questionNumber/open', requireTeacher, (req
   if (!q) return res.status(404).json({ ok: false, error: '找不到指定題目' });
   try {
     const updated = store.updateStatus(req.params.questionNumber, 'OPEN');
+    const io = req.app.get('io');
+    if (io) io.emit('question:open', { questionNumber: req.params.questionNumber });
     res.json({ ok: true, questionNumber: updated.questionNumber, status: updated.status });
   } catch (err) {
     res.status(409).json({ ok: false, error: err.message });

@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>題目選單</title>
+  <style>
+    body { font-family: sans-serif; display: flex; justify-content: center; align-items: flex-start; min-height: 100vh; margin: 0; background: #f0f9ff; padding: 2rem 1rem; box-sizing: border-box; }
+    .card { background: #fff; padding: 2rem; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.1); width: 100%; max-width: 480px; }
+    h1 { margin: 0 0 1.5rem; font-size: 1.4rem; }
+    .question-list { display: flex; flex-direction: column; gap: .75rem; }
+    .question-btn { padding: .75rem 1rem; border-radius: 6px; border: 1px solid #d1d5db; font-size: 1rem; cursor: pointer; text-align: left; background: #f9fafb; }
+    .question-btn.can-answer { background: #dcfce7; border-color: #86efac; color: #15803d; cursor: pointer; }
+    .question-btn.can-answer:hover { background: #bbf7d0; }
+    .question-btn:disabled { cursor: not-allowed; opacity: .7; }
+    .msg { text-align: center; color: #64748b; margin-top: 1rem; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>題目選單</h1>
+    <div class="question-list" id="question-list">
+      <p class="msg">載入中…</p>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    let questionsData = [];
+
+    function getLabel(q) {
+      if (q.studentStatus === 'SUBMITTED') return `第 ${q.questionNumber} 題　已送出`;
+      if (q.status === 'FINISHED') return `第 ${q.questionNumber} 題　已截止`;
+      if (q.status === 'OPEN') return `第 ${q.questionNumber} 題　可作答`;
+      return `第 ${q.questionNumber} 題　尚未開放`;
+    }
+
+    function render(questions) {
+      const list = document.getElementById('question-list');
+      if (!questions.length) {
+        list.innerHTML = '<p class="msg">尚無題目</p>';
+        return;
+      }
+      list.innerHTML = '';
+      questions.forEach((q) => {
+        const btn = document.createElement('button');
+        btn.className = 'question-btn';
+        btn.textContent = getLabel(q);
+        btn.dataset.qn = q.questionNumber;
+        const canAnswer = q.status === 'OPEN' && q.studentStatus === 'NOT_ANSWERED';
+        btn.disabled = !canAnswer;
+        if (canAnswer) {
+          btn.classList.add('can-answer');
+          btn.addEventListener('click', () => {
+            location.href = `/student/answer?questionNumber=${q.questionNumber}`;
+          });
+        }
+        list.appendChild(btn);
+      });
+    }
+
+    function loadQuestions() {
+      fetch('/api/student/questions')
+        .then((r) => r.json())
+        .then((data) => {
+          if (!data.ok) {
+            if (data.redirect) location.href = data.redirect;
+            return;
+          }
+          questionsData = data.questions;
+          render(questionsData);
+        })
+        .catch(() => { location.href = '/student/login'; });
+    }
+
+    loadQuestions();
+
+    const socket = io();
+
+    socket.on('question:open', ({ questionNumber }) => {
+      const q = questionsData.find((x) => x.questionNumber === questionNumber);
+      if (q && q.studentStatus === 'NOT_ANSWERED') {
+        q.status = 'OPEN';
+        render(questionsData);
+      }
+    });
+
+    socket.on('session:kicked', (data) => {
+      alert(data && data.reason ? data.reason : '此帳號已從其他裝置登入');
+      location.href = '/student/login';
+    });
+
+    socket.on('session:expired', (data) => {
+      alert(data && data.reason ? data.reason : '登入已過期，請重新登入');
+      location.href = '/student/login?expired=1';
+    });
+  </script>
+</body>
+</html>

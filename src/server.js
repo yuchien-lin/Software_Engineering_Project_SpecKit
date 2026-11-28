@@ -13,6 +13,7 @@ const socketsStore = require('./store/sockets');
 const app = express();
 const httpServer = createServer(app);
 const io = new Server(httpServer);
+app.set('io', io);
 
 const sessionStore = new session.MemoryStore();
 const sessionMiddleware = session({

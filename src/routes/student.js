@@ -3,7 +3,9 @@ const path = require('path');
 const { validateStudentId, validateGroup } = require('../services/inputValidator');
 const { loginOrReconnect } = require('../services/studentAuth');
 const studentsStore = require('../store/students');
-const { requireStudent } = require('../middleware/accessControl');
+const { requireStudent, requireStudentApi } = require('../middleware/accessControl');
+const questionsStore = require('../store/questions');
+const answersStore = require('../store/answers');
 
 const router = express.Router();
 
@@ -58,9 +60,35 @@ router.post('/api/student/login', async (req, res) => {
   return res.json(payload);
 });
 
+// GET /api/student/questions（T010）
+router.get('/api/student/questions', requireStudentApi, (req, res) => {
+  const studentId = req.session.userId;
+  const questions = questionsStore.getAll();
+  const result = questions.map((q) => {
+    const answer = answersStore.findFirst(q.questionNumber, studentId);
+    return {
+      questionNumber: q.questionNumber,
+      status: q.status,
+      answerCells: q.answerCells.map(({ subLabel }) => ({ subLabel })),
+      studentStatus: answer ? 'SUBMITTED' : 'NOT_ANSWERED',
+    };
+  });
+  return res.json({ ok: true, questions: result });
+});
+
 // 等待畫面（需已登入）
 router.get('/student/waiting', requireStudent, (req, res) => {
   return res.sendFile(path.join(__dirname, '../../public/student/waiting.html'));
+});
+
+// 題目選單頁（需已登入）
+router.get('/student/questions', requireStudent, (req, res) => {
+  return res.sendFile(path.join(__dirname, '../../public/student/questions.html'));
+});
+
+// 作答頁（需已登入）
+router.get('/student/answer', requireStudent, (req, res) => {
+  return res.sendFile(path.join(__dirname, '../../public/student/answer.html'));
 });
 
 module.exports = router;

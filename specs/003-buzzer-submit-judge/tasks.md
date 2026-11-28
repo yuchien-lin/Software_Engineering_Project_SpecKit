@@ -20,8 +20,8 @@
 
 **⚠️ CRITICAL**: Phase 2 以後的 API 路由均依賴 `requireStudentApi`；Socket.IO 推播依賴 `app.set('io', io)`。
 
-- [ ] T001 在 `src/middleware/accessControl.js` 新增 `requireStudentApi` 中介軟體：無 Session → `401 { ok: false, error: '請先登入', redirect: '/student/login' }`；Session 過期 → `401 { ok: false, error: '登入已過期，請重新登入', redirect: '/student/login?expired=1' }`；Session 有效 → `next()`（參考同檔案現有 `requireStudent` 實作模式）
-- [ ] T002 在 `src/server.js` 的 Socket.IO 初始化後新增 `app.set('io', io)`，使路由可透過 `req.app.get('io')` 取得 `io` 實例（避免 require 循環依賴）
+- [x] T001 在 `src/middleware/accessControl.js` 新增 `requireStudentApi` 中介軟體：無 Session → `401 { ok: false, error: '請先登入', redirect: '/student/login' }`；Session 過期 → `401 { ok: false, error: '登入已過期，請重新登入', redirect: '/student/login?expired=1' }`；Session 有效 → `next()`（參考同檔案現有 `requireStudent` 實作模式）
+- [x] T002 在 `src/server.js` 的 Socket.IO 初始化後新增 `app.set('io', io)`，使路由可透過 `req.app.get('io')` 取得 `io` 實例（避免 require 循環依賴）
 
 **Checkpoint**: `requireStudentApi` 與 `io` 存取就緒，後續 Phase 可開始。
 
@@ -33,11 +33,11 @@
 
 **⚠️ CRITICAL**: 所有後端路由（US2 GET、US3 POST）及測試（US6）均依賴此 Phase 完成。
 
-- [ ] T003 [P] 建立 `src/store/serial.js`：模組層級 `let counter = 0`；`next()` 回傳 `++counter`（同步原子操作，Node.js 單執行緒保證無競態）；`reset()` 測試專用，將 counter 歸零
-- [ ] T004 [P] 建立 `src/services/answerValidator.js`：匯出 `validate(entries)` 函式；驗證每個 `entry.text`：(1) `entry.text.trim().length > 0`（非空白）；(2) `[...entry.text].length <= 300`（Unicode code point 計數，不可用 `str.length`）；驗證失敗回傳 `{ ok: false, reason: '...' }`
-- [ ] T005 [P] 建立 `src/store/answers.js`：`Map<questionNumber, Answer[]>` 記憶體儲存；實作 `save(answer)`（answer 初始含 `isDuplicate: false`）、`findFirst(questionNumber, studentId): Answer|null`（回傳第一筆 `isDuplicate === false` 的答案）、`getRanking(questionNumber): Answer[]`（僅回傳 `isDuplicate === false` 的答案，依 `adjudicatedAt` 升冪，相同時 `serialNumber` 升冪）、`getAllByQuestion(questionNumber, { excludeDuplicates?: boolean }): Answer[]`（`excludeDuplicates: true` 時過濾 `isDuplicate === true` 的筆）
-- [ ] T006 建立 `src/store/ranking.js`：`Map<questionNumber, Answer>` 的 `_finalResults`；`getProvisionalFirst(questionNumber)` 呼叫 `answersStore.getRanking()` 取第一筆；`updateProvisionalRanking(questionNumber)` 供 QueueProcessor 在每次處理非重複筆後呼叫，更新暫定第一名（內部呼叫 `answersStore.getRanking()` 取最新第一筆）；`finalizeRanking(questionNumber)` 從 `answersStore.getRanking()` 取第一名存入 `_finalResults`（無任何答案時 `_finalResults` 設 `null`，不拋出例外）；`getFinalFirst(questionNumber)` 供後續子功能查詢（回傳 `studentId` 與 `group`，尚未確定時回傳 `null`）
-- [ ] T007 建立 `src/store/submitQueue.js`：`SubmitQueue`（模組層級 `queue: Answer[]`，`enqueue(answer)`，`dequeueAll(): Answer[]`）與 `QueueProcessor`（`_processedSet: Set<string>`，key 格式 `"studentId:questionNumber"`；`processAll()` 依 `serialNumber` 順序處理：已存在於 `_processedSet` → 設 `answer.isDuplicate = true`、不計入排名；未存在 → 加入 `_processedSet`、設 `answer.adjudicatedAt = answer.receivedAtHr + 0n`、呼叫 `rankingModule.updateProvisionalRanking()`）
+- [x] T003 [P] 建立 `src/store/serial.js`：模組層級 `let counter = 0`；`next()` 回傳 `++counter`（同步原子操作，Node.js 單執行緒保證無競態）；`reset()` 測試專用，將 counter 歸零
+- [x] T004 [P] 建立 `src/services/answerValidator.js`：匯出 `validate(entries)` 函式；驗證每個 `entry.text`：(1) `entry.text.trim().length > 0`（非空白）；(2) `[...entry.text].length <= 300`（Unicode code point 計數，不可用 `str.length`）；驗證失敗回傳 `{ ok: false, reason: '...' }`
+- [x] T005 [P] 建立 `src/store/answers.js`：`Map<questionNumber, Answer[]>` 記憶體儲存；實作 `save(answer)`（answer 初始含 `isDuplicate: false`）、`findFirst(questionNumber, studentId): Answer|null`（回傳第一筆 `isDuplicate === false` 的答案）、`getRanking(questionNumber): Answer[]`（僅回傳 `isDuplicate === false` 的答案，依 `adjudicatedAt` 升冪，相同時 `serialNumber` 升冪）、`getAllByQuestion(questionNumber, { excludeDuplicates?: boolean }): Answer[]`（`excludeDuplicates: true` 時過濾 `isDuplicate === true` 的筆）
+- [x] T006 建立 `src/store/ranking.js`：`Map<questionNumber, Answer>` 的 `_finalResults`；`getProvisionalFirst(questionNumber)` 呼叫 `answersStore.getRanking()` 取第一筆；`updateProvisionalRanking(questionNumber)` 供 QueueProcessor 在每次處理非重複筆後呼叫，更新暫定第一名（內部呼叫 `answersStore.getRanking()` 取最新第一筆）；`finalizeRanking(questionNumber)` 從 `answersStore.getRanking()` 取第一名存入 `_finalResults`（無任何答案時 `_finalResults` 設 `null`，不拋出例外）；`getFinalFirst(questionNumber)` 供後續子功能查詢（回傳 `studentId` 與 `group`，尚未確定時回傳 `null`）
+- [x] T007 建立 `src/store/submitQueue.js`：`SubmitQueue`（模組層級 `queue: Answer[]`，`enqueue(answer)`，`dequeueAll(): Answer[]`）與 `QueueProcessor`（`_processedSet: Set<string>`，key 格式 `"studentId:questionNumber"`；`processAll()` 依 `serialNumber` 順序處理：已存在於 `_processedSet` → 設 `answer.isDuplicate = true`、不計入排名；未存在 → 加入 `_processedSet`、設 `answer.adjudicatedAt = answer.receivedAtHr + 0n`、呼叫 `rankingModule.updateProvisionalRanking()`）
 
 **Checkpoint**: 所有後端 Store 模組就緒，US2 GET API 與 US3 POST API 可開始實作。
 
@@ -49,8 +49,8 @@
 
 **Independent Test**: 在 `/student/waiting` 頁開啟瀏覽器，觸發 PATCH `.../open`，確認頁面在 2 秒內自動跳轉至 `/student/questions`。
 
-- [ ] T008 [US1] 修改 `src/routes/questions.js` 的 `PATCH .../open` 路由：`store.updateStatus()` 成功後新增 `const io = req.app.get('io'); if (io) io.emit('question:open', { questionNumber: req.params.questionNumber })`（`if (io)` 防呆確保 002 原有測試無 io 設定時不出錯）
-- [ ] T009 [US1] 修改 `public/student/waiting.html`：(1) 頁面載入後立即呼叫 `GET /api/student/questions`，若收到 401 則依 `response.redirect` 導向登入頁（與 001 requireStudent 行為一致）；若任一題目 `status` 為 `OPEN` 或 `FINISHED`（即教師已開放過題目），立即導向 `/student/questions`，避免晚登入的學生卡在等待畫面；(2) 否則監聽 `socket.on('question:open', () => { window.location.href = '/student/questions'; })`（001 已連線）
+- [x] T008 [US1] 修改 `src/routes/questions.js` 的 `PATCH .../open` 路由：`store.updateStatus()` 成功後新增 `const io = req.app.get('io'); if (io) io.emit('question:open', { questionNumber: req.params.questionNumber })`（`if (io)` 防呆確保 002 原有測試無 io 設定時不出錯）
+- [x] T009 [US1] 修改 `public/student/waiting.html`：(1) 頁面載入後立即呼叫 `GET /api/student/questions`，若收到 401 則依 `response.redirect` 導向登入頁（與 001 requireStudent 行為一致）；若任一題目 `status` 為 `OPEN` 或 `FINISHED`（即教師已開放過題目），立即導向 `/student/questions`，避免晚登入的學生卡在等待畫面；(2) 否則監聽 `socket.on('question:open', () => { window.location.href = '/student/questions'; })`（001 已連線）
 
 **Checkpoint**: US1 完整可驗證——等待畫面收到 question:open 後自動跳轉。
 
@@ -62,8 +62,8 @@
 
 **Independent Test**: 建立多個不同狀態的題目後，載入 `/student/questions`，確認各狀態按鈕顯示與可點性符合規格。
 
-- [ ] T010 [P] [US2] 在 `src/routes/student.js` 新增 `GET /api/student/questions` 路由：套用 `requireStudentApi`；呼叫 `questionsStore.getAll()` 取所有題目；逐題呼叫 `answersStore.findFirst(questionNumber, studentId)` 判斷 `studentStatus`（有答案 → `SUBMITTED`，否則 → `NOT_ANSWERED`）；回傳 `{ ok: true, questions: [{ questionNumber, status, answerCells, studentStatus }] }`（answerCells 為 `{ subLabel: string }[]`，只回傳 `subLabel`，不回傳 `rowIndex`/`columnIndex`）
-- [ ] T011 [P] [US2] 建立 `public/student/questions.html`：進入或重整時呼叫 `GET /api/student/questions`；依 `status` + `studentStatus` 組合顯示按鈕標籤（`CLOSED` → 尚未開放；`OPEN` + `NOT_ANSWERED` → 可作答；`SUBMITTED` → 已送出；`FINISHED` → 已截止）；僅「可作答」按鈕可點擊，點擊後導向 `/student/answer?questionNumber=N`；監聽 `question:open`（更新對應按鈕為「可作答」，僅當 `NOT_ANSWERED` 時）；**不在此處加入 `question:finish` 監聽器**（由 T017 在 US5 Phase 實作，避免重複）
+- [x] T010 [P] [US2] 在 `src/routes/student.js` 新增 `GET /api/student/questions` 路由：套用 `requireStudentApi`；呼叫 `questionsStore.getAll()` 取所有題目；逐題呼叫 `answersStore.findFirst(questionNumber, studentId)` 判斷 `studentStatus`（有答案 → `SUBMITTED`，否則 → `NOT_ANSWERED`）；回傳 `{ ok: true, questions: [{ questionNumber, status, answerCells, studentStatus }] }`（answerCells 為 `{ subLabel: string }[]`，只回傳 `subLabel`，不回傳 `rowIndex`/`columnIndex`）
+- [x] T011 [P] [US2] 建立 `public/student/questions.html`：進入或重整時呼叫 `GET /api/student/questions`；依 `status` + `studentStatus` 組合顯示按鈕標籤（`CLOSED` → 尚未開放；`OPEN` + `NOT_ANSWERED` → 可作答；`SUBMITTED` → 已送出；`FINISHED` → 已截止）；僅「可作答」按鈕可點擊，點擊後導向 `/student/answer?questionNumber=N`；監聽 `question:open`（更新對應按鈕為「可作答」，僅當 `NOT_ANSWERED` 時）；**不在此處加入 `question:finish` 監聽器**（由 T017 在 US5 Phase 實作，避免重複）
 
 **Checkpoint**: US2 獨立可驗證——題目選單顯示正確狀態，可作答題目可進入作答頁。
 
@@ -133,6 +133,15 @@
 - [ ] T024 執行完整測試套件：`npm test`（確認 package.json 的 test 指令含所有測試檔）；**003 新增測試**（T018–T023、T026）全部 PASS；**同時確認 001、002 原有測試仍通過**（T008/T015 已以 `if (io)` 防呆，002 無 io 設定時開關題路由不出錯）；回報各測試 PASS/FAIL 結果（Constitution 原則 5）
 - [ ] T025 依 `specs/003-buzzer-submit-judge/quickstart.md` 人工走過以下情境並確認所有預期結果正確：情境 A（自動跳轉，**計時確認 2 秒內完成**，SC-001）；情境 B（單題送出）；情境 C（題組 + 300 字驗證）；情境 D（關題鎖定）；情境 E（自動重送）；情境 F（重整恢復）；情境 G（Session 過期）；情境 H（重複送出只採第一筆）；情境 I（同組兩人各自送出）；情境 K（壓力測試）；**額外驗證**：學生正在作答頁時教師開放新題目，確認作答頁不跳轉不打斷（FR-003）
 - [ ] T027 [P] implement 完成後，逐一比對 `diagrams/003/003-class.puml`、`diagrams/003/003-sequence.puml`、`diagrams/003/003-component.puml` 中的方法名稱、參數、欄位名稱與實際程式碼是否一致；若有不符則更新對應 `.puml` 並重新產生 PNG（Constitution 原則 1）
+
+---
+
+## 修正：人工驗證發現
+
+**原因**: 人工驗證發現 `/student/questions` 回應 `Cannot GET`，缺少頁面路由（同 001 的 `/teacher/login` 模式）。
+
+- [x] T028 在 `src/routes/student.js` 新增頁面路由：`GET /student/questions` 套用 `requireStudent` 後回傳 `public/student/questions.html`；`GET /student/answer` 套用 `requireStudent` 後回傳 `public/student/answer.html`（answer.html 由 Phase 5 T013 建立，路由先行加入）；同步建立最簡 `public/student/answer.html` 佔位檔供路由測試使用，T013 實作時會取代此檔
+- [x] T029 在 `test/pages.test.js` 補測試：`GET /student/questions` 無 Session → 302 導向 `/student/login`；`GET /student/questions` 有學生 Session → 200 text/html；`GET /student/answer` 無 Session → 302 導向 `/student/login`；`GET /student/answer` 有學生 Session → 200 text/html
 
 ---
 

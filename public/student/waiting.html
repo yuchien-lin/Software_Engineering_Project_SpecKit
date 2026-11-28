@@ -37,16 +37,26 @@
       })
       .catch(() => { location.href = '/student/login'; });
 
+    // 頁面載入後立即查詢題目狀態（T009）
+    fetch('/api/student/questions')
+      .then((r) => r.json())
+      .then((data) => {
+        if (!data.ok) {
+          if (data.redirect) location.href = data.redirect;
+          return;
+        }
+        const hasActive = data.questions.some(
+          (q) => q.status === 'OPEN' || q.status === 'FINISHED'
+        );
+        if (hasActive) location.href = '/student/questions';
+      })
+      .catch(() => {});
+
     // Socket.IO 連線
     const socket = io();
 
-    socket.on('connect_error', () => {
-      // 連線失敗時不做特殊處理（尚無 socket auth，Phase 6 T024 補充）
-    });
-
     socket.on('question:open', () => {
-      // 題目開放，自動跳轉（後續子功能實作）
-      console.log('題目已開放');
+      location.href = '/student/questions';
     });
 
     socket.on('session:kicked', (data) => {
