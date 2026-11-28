@@ -14,7 +14,8 @@ router.get('/api/teacher/worksheets', requireTeacher, async (req, res) => {
     const worksheets = await listWorksheets(driveClient, config.googleFolderId);
     res.json({ ok: true, worksheets });
   } catch (err) {
-    const status = err.status === 403 ? 403 : 500;
+    const statusCode = err.status ?? err.code;
+    const status = statusCode === 403 ? 403 : 500;
     res.status(status).json({ ok: false, error: err.message });
   }
 });
@@ -41,7 +42,8 @@ router.post('/api/teacher/import', requireTeacher, async (req, res) => {
     store.setWorksheet(spreadsheetId, questions);
     res.json({ ok: true, questions: store.getAll() });
   } catch (err) {
-    if (err.status === 403 || err.code === 403) {
+    const statusCode = err.status ?? err.code;
+    if (statusCode === 403 || statusCode === 404) {
       return res.status(403).json({ ok: false, error: '無法讀取學習單，請確認服務帳戶已取得試算表存取權限' });
     }
     res.status(422).json({ ok: false, error: err.message });

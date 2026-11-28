@@ -155,6 +155,22 @@
 
 ---
 
+## 修正：人工驗證發現（2026-11-28）
+
+**背景**: T036 人工驗證發現兩個錯誤訊息問題（違反 FR-013）：
+(1) 匯入無權限試算表顯示「無法連線至雲端服務」（應顯示 403 權限訊息）；
+(2) 資料夾 ID 錯誤時也顯示「無法連線至雲端服務」（應顯示資料夾錯誤訊息）。
+根因：`withRetry` 對所有錯誤（含 403/404）均重試並覆蓋原始錯誤碼。
+
+- [x] T037 修正 `src/services/sheetsService.js`：`withRetry` 遇到 4xx 錯誤（`err.status` 或 `err.code` 為 400–499）立即拋出原始錯誤，不重試；僅對非 4xx 錯誤（如連線失敗、5xx）進行重試；`listWorksheets` 的 403 判斷改為在 catch 區塊判斷原始錯誤，增加 404 判斷，統一訊息為「無法讀取雲端資料夾，請確認資料夾 ID 正確且服務帳戶已取得存取權限」
+- [x] T038 修正 `src/services/worksheetParser.js`：`parseWorksheet` 中的 `withRetry` 呼叫在拋出 403/404 時直接往上傳遞原始錯誤，不被覆蓋為「無法連線至雲端服務」（T037 修正 `withRetry` 後此處自動受益，確認行為正確即可）
+- [x] T039 [P] 更新 `test/sheetsService.test.js`：補充以下測試（模擬 googleapis 真實行為，錯誤物件帶有 `code` 或 `status` 欄位）：403 時不重試且 `listWorksheets` 拋出資料夾權限訊息；404 時不重試且 `listWorksheets` 拋出資料夾錯誤訊息；網路錯誤仍重試 2 次；POST import 的 403 由路由層正確轉為 403 回應（見 T040）
+- [x] T040 確認 `src/routes/questions.js`：`POST /api/teacher/import` 的 catch 以 `err.status === 403 || err.code === 403` 判斷（T037 後原始 403 可正確傳遞），回傳 403 訊息「無法讀取學習單，請確認服務帳戶已取得試算表存取權限」；`GET /api/teacher/worksheets` 的 catch 同樣以 `err.status === 403 || err.code === 403` 判斷，其餘回傳 500
+- [x] T041 更新 `specs/002-import-questions/quickstart.md` 場景 E：「移除 `GOOGLE_DRIVE_FOLDER_ID` 後重啟」改為「將 `GOOGLE_DRIVE_FOLDER_ID` 改成不存在的資料夾 ID 後重啟」，預期訊息改為「無法讀取雲端資料夾，請確認資料夾 ID 正確且服務帳戶已取得存取權限」；若 HTTP 狀態碼有異動同步更新 `contracts/http-routes.md`
+- [x] T042 [待人工驗證] 執行 `npm test`，確認全部測試通過；回報通過數量；完成後重新執行 quickstart.md 場景 E 人工驗證，確認兩個錯誤情境均顯示正確訊息；完成後將 T036 與 T042 標記完成
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase 依賴

@@ -8,13 +8,13 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { listWorksheets, withRetry } = require('../src/services/sheetsService');
 
-function makeDriveClient(files, statusCode) {
+function makeDriveClient(files, errorCode) {
   return {
     files: {
       list: async () => {
-        if (statusCode === 403) {
-          const err = new Error('forbidden');
-          err.status = 403;
+        if (errorCode) {
+          const err = new Error('api error');
+          err.status = errorCode;
           throw err;
         }
         return { data: { files } };
@@ -35,6 +35,44 @@ test('listWorksheets: 資料夾無學習單時拋出錯誤', async () => {
   await assert.rejects(() => listWorksheets(client, 'folder-id'), /沒有可用的學習單/);
 });
 
+test('listWorksheets: 403 時不重試且拋出資料夾權限錯誤訊息', async () => {
+  let calls = 0;
+  const client = {
+    files: {
+      list: async () => {
+        calls++;
+        const err = new Error('forbidden');
+        err.status = 403;
+        throw err;
+      },
+    },
+  };
+  await assert.rejects(
+    () => listWorksheets(client, 'folder-id'),
+    /無法讀取雲端資料夾/
+  );
+  assert.strictEqual(calls, 1); // 不重試
+});
+
+test('listWorksheets: 404 時不重試且拋出資料夾錯誤訊息', async () => {
+  let calls = 0;
+  const client = {
+    files: {
+      list: async () => {
+        calls++;
+        const err = new Error('not found');
+        err.status = 404;
+        throw err;
+      },
+    },
+  };
+  await assert.rejects(
+    () => listWorksheets(client, 'folder-id'),
+    /無法讀取雲端資料夾/
+  );
+  assert.strictEqual(calls, 1); // 不重試
+});
+
 test('withRetry: 連線失敗後重試 2 次仍失敗時拋出錯誤', async () => {
   let calls = 0;
   await assert.rejects(
@@ -53,4 +91,18 @@ test('withRetry: 第二次嘗試成功時回傳結果', async () => {
   }, 2, 0);
   assert.strictEqual(result, 'ok');
   assert.strictEqual(calls, 2);
+});
+
+test('withRetry: 403 錯誤不重試直接拋出', async () => {
+  let calls = 0;
+  await assert.rejects(
+    () => withRetry(async () => {
+      calls++;
+      const err = new Error('forbidden');
+      err.status = 403;
+      throw err;
+    }, 2, 0),
+    /forbidden/
+  );
+  assert.strictEqual(calls, 1); // 不重試
 });
