@@ -85,6 +85,15 @@
       }
     });
 
+    // T017: 關題時更新對應按鈕為「已截止」
+    socket.on('question:finish', ({ questionNumber }) => {
+      const q = questionsData.find((x) => x.questionNumber === questionNumber);
+      if (q) {
+        q.status = 'FINISHED';
+        render(questionsData);
+      }
+    });
+
     socket.on('session:kicked', (data) => {
       alert(data && data.reason ? data.reason : '此帳號已從其他裝置登入');
       location.href = '/student/login';

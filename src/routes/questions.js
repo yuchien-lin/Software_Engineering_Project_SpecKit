@@ -4,6 +4,8 @@ const { createDriveClient, createSheetsClient, listWorksheets } = require('../se
 const { parseWorksheet } = require('../services/worksheetParser');
 const store = require('../store/questions');
 const config = require('../config');
+const submitQueue = require('../store/submitQueue');
+const rankingModule = require('../store/ranking');
 
 const router = express.Router();
 
@@ -69,12 +71,16 @@ router.patch('/api/teacher/questions/:questionNumber/open', requireTeacher, (req
   }
 });
 
-// T024: PATCH /api/teacher/questions/:questionNumber/finish
+// T024/T015: PATCH /api/teacher/questions/:questionNumber/finish
 router.patch('/api/teacher/questions/:questionNumber/finish', requireTeacher, (req, res) => {
   const q = store.get(req.params.questionNumber);
   if (!q) return res.status(404).json({ ok: false, error: '找不到指定題目' });
   try {
     const updated = store.updateStatus(req.params.questionNumber, 'FINISHED');
+    const io = req.app.get('io');
+    if (io) io.emit('question:finish', { questionNumber: req.params.questionNumber });
+    submitQueue.processAll();
+    rankingModule.finalizeRanking(req.params.questionNumber);
     res.json({ ok: true, questionNumber: updated.questionNumber, status: updated.status });
   } catch (err) {
     res.status(409).json({ ok: false, error: err.message });
