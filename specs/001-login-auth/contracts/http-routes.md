@@ -43,7 +43,7 @@
 | 狀況 | 狀態碼 | Body |
 |------|--------|------|
 | 登出成功 | 200 | `{ "ok": true }` + 清除 Session Cookie |
-| 無有效 Session | 401 | `{ "ok": false, "error": "未登入" }` |
+| 無有效 Session（requireTeacher 攔截） | 403 | `{ "ok": false, "error": "請先登入" }` |
 
 ---
 
@@ -57,7 +57,7 @@
 |------|---------|
 | 無 Session（未登入） | 重新導向至 `/teacher/login` |
 | Session 有效但角色=學生 | 回傳 403，顯示「權限不足」 |
-| Session 已超過 4 小時 | 回傳 401，顯示「登入已過期，請重新登入」並重新導向至 `/teacher/login` |
+| Session 已超過 4 小時 | 302 重新導向至 `/teacher/login?expired=1`（登入頁偵測 query 顯示「登入已過期，請重新登入」） |
 | Session 有效且角色=教師 | 回傳 200，渲染控制台頁面 |
 
 ---
@@ -107,9 +107,25 @@
 
 ---
 
+### GET /api/student/me
+
+**用途**：取得目前登入學生的資訊（供等待畫面顯示學號）
+
+**驗證**：MUST 持有有效學生 Session（accessControl.requireStudent）
+
+**Response**:
+
+| 狀況 | 狀態碼 | Body |
+|------|--------|------|
+| Session 有效且角色=學生 | 200 | `{ "ok": true, "studentId": "...", "group": N }` |
+| 無 Session 或 Session 過期 | 302 | 重新導向 `/student/login` 或 `/student/login?expired=1` |
+
+---
+
 ## 靜態頁面路由
 
 | 路徑 | 說明 |
 |------|------|
+| GET / | 系統首頁（HTML），無需登入，顯示「學生登入」與「教師登入」按鈕 |
 | GET /teacher/login | 教師登入頁面（HTML） |
 | GET /student/login | 學生登入頁面（HTML） |
