@@ -1,6 +1,6 @@
 # Socket.IO 事件合約
 
-**藍圖來源**: diagrams/001-component.puml（等待狀態推播模組）
+**藍圖來源**: diagrams/001/001-component.puml（等待狀態推播模組）
 
 ---
 

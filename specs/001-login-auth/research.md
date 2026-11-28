@@ -2,7 +2,7 @@
 
 **功能**: 登入驗證
 **日期**: 2026-11-27
-**藍圖來源**: diagrams/001-component.puml、diagrams/001-class.puml、diagrams/001-sequence.puml
+**藍圖來源**: diagrams/001/001-component.puml、diagrams/001/001-class.puml、diagrams/001/001-sequence.puml
 
 ---
 

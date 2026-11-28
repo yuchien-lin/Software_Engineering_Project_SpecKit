@@ -1,6 +1,6 @@
 # 資料模型：登入驗證
 
-**藍圖來源**: diagrams/001-class.puml
+**藍圖來源**: diagrams/001/001-class.puml
 
 ---
 

@@ -40,7 +40,7 @@
 
 | 原則 | 狀態 | 說明 |
 |------|------|------|
-| 原則 1：PlantUML 設計優先 | ✅ | 三張 diagrams/001-*.puml 為本計劃主要藍圖 |
+| 原則 1：PlantUML 設計優先 | ✅ | 三張 diagrams/001/001-*.puml 為本計劃主要藍圖 |
 | 原則 2：輸入驗證與錯誤訊息 | ✅ | 學號/組別/帳號密碼均有前端+後端雙層驗證，見 data-model.md |
 | 原則 3：機敏資料保護 | ✅ | TEACHER_ACCOUNT/TEACHER_PASSWORD/SESSION_SECRET 僅從 `.env` 讀取；Log 不記錄密碼或 Session ID；提供 `.env.example` |
 | 原則 4：動態解析外部資料 | N/A | 本子功能不涉及外部資料匯入/匯出 |
