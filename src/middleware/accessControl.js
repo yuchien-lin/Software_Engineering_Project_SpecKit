@@ -1,9 +1,16 @@
 // 教師存取控制（三向分支）
 function requireTeacher(req, res, next) {
   const s = req.session;
-  if (!s || !s.userId) return res.redirect('/teacher/login');
+  const isApi = (req.path || req.url || '').startsWith('/api/');
+  if (!s || !s.userId) {
+    if (isApi) return res.status(403).json({ ok: false, error: '請先登入' });
+    return res.redirect('/teacher/login');
+  }
   if (s.role === 'student') return res.status(403).send('權限不足');
-  if (Date.now() > s.expiresAt) return res.redirect('/teacher/login?expired=1');
+  if (Date.now() > s.expiresAt) {
+    if (isApi) return res.status(403).json({ ok: false, error: '登入已過期' });
+    return res.redirect('/teacher/login?expired=1');
+  }
   return next();
 }
 

@@ -41,8 +41,10 @@ router.post('/api/teacher/import', requireTeacher, async (req, res) => {
     store.setWorksheet(spreadsheetId, questions);
     res.json({ ok: true, questions: store.getAll() });
   } catch (err) {
-    const status = err.status === 403 ? 403 : 422;
-    res.status(status).json({ ok: false, error: err.message });
+    if (err.status === 403 || err.code === 403) {
+      return res.status(403).json({ ok: false, error: '無法讀取學習單，請確認服務帳戶已取得試算表存取權限' });
+    }
+    res.status(422).json({ ok: false, error: err.message });
   }
 });
 

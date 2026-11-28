@@ -105,8 +105,8 @@
 
 **Independent Test**: 取得可存取的學習單 URL，貼上連結觸發匯入，確認題目列表呈現
 
-- [ ] T021 在 `public/teacher/console.html` 新增連結輸入欄位（`<input>` + 「匯入」按鈕）：前端驗證輸入字串含 `spreadsheets/d/`，不符合時在前端顯示「連結格式有誤，請貼上有效的 Google Sheets 連結」，不送出請求
-- [ ] T022 後端 `POST /api/teacher/import`（依賴 T016）：補充 url 解析失敗（正規式無法匹配）時的 400 錯誤回應；補充無讀取權限（403）時的錯誤訊息「無法讀取學習單，請確認服務帳戶已取得試算表存取權限」
+- [x] T021 在 `public/teacher/console.html` 新增連結輸入欄位（`<input>` + 「匯入」按鈕）：前端驗證輸入字串含 `spreadsheets/d/`，不符合時在前端顯示「連結格式有誤，請貼上有效的 Google Sheets 連結」，不送出請求
+- [x] T022 後端 `POST /api/teacher/import`（依賴 T016）：補充 url 解析失敗（正規式無法匹配）時的 400 錯誤回應；補充無讀取權限（403）時的錯誤訊息「無法讀取學習單，請確認服務帳戶已取得試算表存取權限」
 
 **Checkpoint**: User Story 2 完整可用：連結匯入成功，錯誤情境訊息清楚
 
@@ -118,10 +118,10 @@
 
 **Independent Test**: 匯入含 2 題的學習單，開放第 1 題確認狀態變「開放中」，停止後確認為「已結束」，嘗試再次開放確認被拒絕
 
-- [ ] T023 `src/routes/questions.js`：實作 `PATCH /api/teacher/questions/:questionNumber/open`（呼叫 `updateStatus` 轉換至 `OPEN`；404 若找不到；409 若狀態非法；回傳 `{ ok, questionNumber, status }`）
-- [ ] T024 [P] `src/routes/questions.js`：實作 `PATCH /api/teacher/questions/:questionNumber/finish`（呼叫 `updateStatus` 轉換至 `FINISHED`；404 若找不到；409 若狀態非法；回傳 `{ ok, questionNumber, status }`）
-- [ ] T025 前端題目列表每題顯示（依賴 T019）：題號、狀態標籤（「尚未開放」/「開放中」/「已結束」）、「開始」按鈕（`CLOSED` 時可用）、「停止」按鈕（`OPEN` 時可用）；`FINISHED` 時兩個按鈕均不可用（灰色）；點選按鈕後呼叫對應 `PATCH` 端點，成功後重新渲染題目列表
-- [ ] T026 [P] 前端：已結束題目的「開始」按鈕呼叫 API 後若收到 409 且訊息含「已結束」，顯示「此題已結束，無法重新開放」提示
+- [x] T023 `src/routes/questions.js`：實作 `PATCH /api/teacher/questions/:questionNumber/open`（呼叫 `updateStatus` 轉換至 `OPEN`；404 若找不到；409 若狀態非法；回傳 `{ ok, questionNumber, status }`）
+- [x] T024 [P] `src/routes/questions.js`：實作 `PATCH /api/teacher/questions/:questionNumber/finish`（呼叫 `updateStatus` 轉換至 `FINISHED`；404 若找不到；409 若狀態非法；回傳 `{ ok, questionNumber, status }`）
+- [x] T025 前端題目列表每題顯示（依賴 T019）：題號、狀態標籤（「尚未開放」/「開放中」/「已結束」）、「開始」按鈕（`CLOSED` 時可用）、「停止」按鈕（`OPEN` 時可用）；`FINISHED` 時兩個按鈕均不可用（灰色）；點選按鈕後呼叫對應 `PATCH` 端點，成功後重新渲染題目列表
+- [x] T026 [P] 前端：已結束題目的「開始」按鈕呼叫 API 後若收到 409 且訊息含「已結束」，顯示「此題已結束，無法重新開放」提示
 
 **Checkpoint**: User Story 3 完整可用：開關操作正確，狀態轉換符合規格，已結束無法重開
 
@@ -133,8 +133,8 @@
 
 **Independent Test**: 以學生或未登入身分直接呼叫 API，確認 403 回應
 
-- [ ] T027 確認 `src/routes/questions.js` 所有端點均已掛載 `requireTeacher`（來自 `src/middleware/accessControl.js`）；未登入者呼叫 API 端點時回傳 403（非頁面請求）或重新導向至登入頁（頁面請求）
-- [ ] T028 [P] 建立 `test/questionsAccess.test.js`（001 的 `test/accessControl.test.js` 保持不動）：測試未登入者呼叫 `GET /api/teacher/worksheets` 被拒絕（403）；學生身分呼叫 `POST /api/teacher/import` 被拒絕（403）
+- [x] T027 確認 `src/routes/questions.js` 所有端點均已掛載 `requireTeacher`（來自 `src/middleware/accessControl.js`）；未登入者呼叫 API 端點時回傳 403（非頁面請求）或重新導向至登入頁（頁面請求）
+- [x] T028 [P] 建立 `test/questionsAccess.test.js`（001 的 `test/accessControl.test.js` 保持不動）：測試未登入者呼叫 `GET /api/teacher/worksheets` 被拒絕（403）；學生身分呼叫 `POST /api/teacher/import` 被拒絕（403）
 
 **Checkpoint**: 所有教師 API 端點均需有效 Session，學生與未登入者均被拒絕
 
