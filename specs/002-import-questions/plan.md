@@ -1,6 +1,6 @@
 # Implementation Plan: 匯入題目與題目開關
 
-**Branch**: `002-import-questions` | **Date**: 2026-11-28 | **Spec**: [spec.md](spec.md)
+**Branch**: `002-question-import` | **Date**: 2026-11-28 | **Spec**: [spec.md](spec.md)
 
 **Input**: Feature specification from `specs/002-import-questions/spec.md`
 
@@ -49,15 +49,15 @@
 
 *依 `.specify/memory/constitution.md` 原則逐條對照*
 
-| 原則 | 要求 | 本功能 | 狀態 |
-|------|------|--------|------|
-| 1. PlantUML 圖表 | component / class / sequence 存於 `./diagrams/`，附 PNG | `diagrams/002-component.puml/.png`、`diagrams/002-class.puml/.png`、`diagrams/002-sequence.puml/.png` 均已建立 | ✅ |
-| 2. 環境變數 | 秘密不寫死，從 `.env` 讀取 | `GOOGLE_SERVICE_ACCOUNT_KEY_PATH`、`GOOGLE_DRIVE_FOLDER_ID` 從 `.env` 讀取；金鑰檔加入 `.gitignore` | ✅ |
-| 3. 前後端驗證 | 輸入驗證前後端均需實作 | 後端：URL 格式、欄位存在性、狀態機；前端：連結格式提示 | ✅ |
-| 4. 動態解析 | 不寫死儲存格位置 | 以「題號」「作答」欄名動態定位，含合併儲存格展開 | ✅ |
-| 5. 版本固定 | 外部套件固定版本並標示授權 | `googleapis@144.0.0`，Apache-2.0；已於 research.md 記錄 | ✅ |
-| 6. npm audit | 安裝後執行 `npm audit` | 計畫於安裝步驟執行 | ✅ |
-| 7. 繁體中文 UI | 所有介面文字使用繁體中文 | 錯誤訊息、按鈕、狀態標籤均以繁體中文呈現 | ✅ |
+| 原則 | 要求摘要 | 本功能做法 | 狀態 |
+|------|----------|------------|------|
+| 1. PlantUML 設計優先 (Design-First with PlantUML) | component / class / sequence 存於 `./diagrams/`，附 PNG；實作後驗證程式碼與圖表一致 | `diagrams/002-component.puml/.png`、`diagrams/002-class.puml/.png`、`diagrams/002-sequence.puml/.png` 均已建立並在實作後同步更新 | ✅ |
+| 2. 輸入驗證與錯誤訊息 | 前後端均需驗證；失敗回傳繁體中文錯誤訊息；不洩漏系統內部資訊 | 後端：URL 格式正規式驗證、欄位存在性、狀態機非法轉換；前端：連結格式即時提示；錯誤訊息均為繁體中文 | ✅ |
+| 3. 機敏資料保護 | 金鑰等機敏資料只存環境變數；提供 `.env.example`；`.env` 加入 `.gitignore` | `GOOGLE_SERVICE_ACCOUNT_KEY_PATH`、`GOOGLE_DRIVE_FOLDER_ID` 從 `.env` 讀取；`credentials/` 加入 `.gitignore`；`.env.example` 已更新 | ✅ |
+| 4. 動態解析外部資料 | 不寫死儲存格位置；依文件內容動態判斷；格式不符時回傳清楚錯誤 | 以「題號」「作答」欄名動態定位；支援合併儲存格展開；格式錯誤回傳對應中文訊息 | ✅ |
+| 5. 測試覆蓋與結果誠信 | 每功能含正常案例與邊界案例；不偽造結果；回報測試指令與結果；列出人工驗證步驟 | `worksheetParser`（16 測試）、`sheetsService`（4 測試）、`questionsStore`（15 測試）、`questionsAccess`（4 測試）均已執行並回報（全套 73 通過 / 0 失敗）；quickstart.md 列出 5 個手動驗證場景 | ✅ |
+| 6. 一致性 | 程式碼、文件與圖表命名一致；外部套件標示版本、來源與授權 | 圖表已更新為實際模組與函式名稱；`googleapis@144.0.0`，Apache-2.0，來源 npm，已於 research.md 記錄 | ✅ |
+| 7. 語言一致性 | 介面、程式碼註解、文件一律使用繁體中文 | 錯誤訊息、按鈕、狀態標籤均以繁體中文呈現；程式碼內無英文介面字串 | ✅ |
 
 **違規**: 無。所有原則均符合。
 
@@ -122,8 +122,8 @@ src/server.js                 ← 掛載 questions 路由
 |-------|--------|------|
 | Phase 0: Research | [research.md](research.md) | ✅ 完成 |
 | Phase 1: Design | [data-model.md](data-model.md)、[contracts/http-routes.md](contracts/http-routes.md)、[quickstart.md](quickstart.md) | ✅ 完成 |
-| Phase 2: Tasks | tasks.md（由 `/speckit-tasks` 建立） | ⏳ 待執行 |
-| Phase 3–7: Implementation | 見 tasks.md | ⏳ 待執行 |
+| Phase 2: Tasks | tasks.md（由 `/speckit-tasks` 建立） | ✅ 完成 |
+| Phase 3–7: Implementation | 見 tasks.md | ✅ 完成 |
 
 ---
 

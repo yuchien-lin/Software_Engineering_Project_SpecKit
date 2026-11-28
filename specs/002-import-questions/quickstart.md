@@ -1,6 +1,6 @@
 # Quickstart & Validation Guide: 匯入題目與題目開關
 
-**Branch**: `002-import-questions` | **Date**: 2026-11-28
+**Branch**: `002-question-import` | **Date**: 2026-11-28
 **Ref**: [contracts/http-routes.md](contracts/http-routes.md) | [data-model.md](data-model.md)
 
 ---
@@ -17,7 +17,7 @@
    GOOGLE_DRIVE_FOLDER_ID=<含有學習單的資料夾 ID>
    ```
 3. 服務帳戶 JSON 金鑰檔置於 `credentials/service-account.json`（此路徑已加入 `.gitignore`）。
-4. 該服務帳戶已被加入 Google Drive 資料夾的「Viewer」共用對象，且已被加入欲測試的 Google Sheets 試算表的「Viewer」共用對象。
+4. 該服務帳戶已被加入 Google Drive 資料夾的「編輯者」共用對象，且已被加入欲測試的 Google Sheets 試算表的「Viewer」共用對象。
 5. 安裝依賴：
    ```
    npm install
@@ -65,7 +65,7 @@ npm test
   ✔ 學習單無任何題目時拋出錯誤 (Xms)
 ▶ sheetsService
   ✔ 列出資料夾中的學習單（模擬回應） (Xms)
-  ✔ 資料夾無學習單時回傳空陣列 (Xms)
+  ✔ 資料夾無學習單時拋出錯誤 (Xms)
   ✔ 連線失敗後自動重試 2 次（每次間隔 2 秒） (Xms)
   ✔ 重試 2 次仍失敗時拋出錯誤 (Xms)
 ▶ questionsStore
@@ -87,8 +87,8 @@ npm test
 
 1. 開啟瀏覽器，前往 `http://localhost:3000/teacher/login`，以教師帳號登入。
 2. 前往 `http://localhost:3000/teacher/console`，確認頁面顯示題目管理區塊。
-3. 點選「從資料夾選取」，確認學習單清單出現。
-4. 點選其中一份學習單，確認：
+3. 確認頁面顯示下拉選單，其中列出資料夾內的學習單名稱；選擇其中一份學習單後點選「匯入」按鈕。
+4. 確認匯入後：
    - 題目列表顯示，每題顯示題號。
    - 每題狀態均為「尚未開放」。
    - 題組（如「第 2 題」有 (1)(2) 兩個小題）仍顯示為一題。
@@ -134,7 +134,7 @@ npm test
 |------|------|--------------|
 | 貼上無效連結 | 貼上 `https://google.com` | 「連結格式有誤，請貼上有效的 Google Sheets 連結」 |
 | 無讀取權限試算表 | 匯入服務帳戶未取得權限的試算表 | 「無法讀取學習單，請確認服務帳戶已取得試算表存取權限」 |
-| 環境變數未設定（移除 `GOOGLE_DRIVE_FOLDER_ID` 後重啟） | 點選「從資料夾選取」 | 「尚未設定雲端資料夾，請聯絡系統管理員設定環境變數」 |
+| 環境變數未設定（移除 `GOOGLE_DRIVE_FOLDER_ID` 後重啟） | 開啟下拉選單（頁面載入時自動呼叫） | 「尚未設定雲端資料夾，請聯絡系統管理員設定環境變數」 |
 | 學習單無題號欄 | 匯入不含「題號」欄的試算表 | 「找不到題號欄，請確認學習單格式正確」 |
 
 ---

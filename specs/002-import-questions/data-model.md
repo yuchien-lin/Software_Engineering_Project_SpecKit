@@ -1,6 +1,6 @@
 # Data Model: 匯入題目與題目開關
 
-**Branch**: `002-import-questions` | **Date**: 2026-11-28
+**Branch**: `002-question-import` | **Date**: 2026-11-28
 **Ref**: [spec.md](spec.md) | [research.md](research.md)
 
 ---

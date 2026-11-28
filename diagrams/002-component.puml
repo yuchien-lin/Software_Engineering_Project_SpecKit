@@ -18,7 +18,7 @@ package "後端 (Server)" {
   [Session / 權限驗證] as AuthMiddleware
 }
 
-storage "應用程式資料\n（儲存方式待定）" as DB {
+storage "應用程式資料\n（記憶體 Map）" as DB {
   [題目與作答格] as QuestionStore
 }
 

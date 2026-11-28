@@ -1,6 +1,6 @@
 # Tasks: 匯入題目與題目開關
 
-**Branch**: `002-import-questions`
+**Branch**: `002-question-import`
 **Input**: Design documents from `specs/002-import-questions/`
 **Spec**: [spec.md](spec.md) | **Plan**: [plan.md](plan.md)
 
@@ -92,7 +92,7 @@
 
 ### 前端
 
-- [x] T019 在 `public/teacher/console.html`（或現有教師控制台頁面）新增「學習單清單」區塊：頁面載入時呼叫 `GET /api/teacher/worksheets`，將學習單名稱渲染為可點選清單；點選後呼叫 `POST /api/teacher/import`，成功後更新題目列表區塊
+- [x] T019 在 `public/teacher/console.html`（或現有教師控制台頁面）新增「學習單清單」區塊：頁面載入時呼叫 `GET /api/teacher/worksheets`，將學習單名稱渲染為下拉選單；教師選擇後按「匯入」按鈕呼叫 `POST /api/teacher/import`，成功後更新題目列表區塊
 - [x] T020 [P] 前端錯誤訊息顯示：所有 API 回應的 `ok: false` 均在頁面上以繁體中文顯示 `error` 欄位內容；資料夾設定未填寫時顯示對應提示
 
 **Checkpoint**: User Story 1 完整可用：清單出現、點選、題目列表顯示，所有測試通過
@@ -144,14 +144,14 @@
 
 **Purpose**: 整合驗證、細節修正、constitution 合規檢查
 
-- [ ] T029 整合測試：執行 `npm test`，確認全部測試通過；回報通過數量
-- [ ] T030 [P] 確認 `src/config.js` 在缺少 `GOOGLE_SERVICE_ACCOUNT_KEY_PATH` 或 `GOOGLE_DRIVE_FOLDER_ID` 時正確 `process.exit(1)`；`credentials/` 已加入 `.gitignore`；`.env.example` 包含兩個新環境變數
-- [ ] T031 [P] 確認所有前端文字、按鈕標籤、錯誤訊息均為繁體中文（constitution 原則 7）
-- [ ] T032 [P] 確認所有 API 錯誤訊息不含堆疊追蹤或內部路徑（constitution 原則 2）
-- [ ] T033 [P] 圖表一致性驗證（constitution 原則 1）：確認 `src/` 中的類別名稱（如 `worksheetParser`、`sheetsService`、`questions`）、匯出方法名稱、API 路由路徑均與 `diagrams/002-class.puml`、`diagrams/002-component.puml`、`diagrams/002-sequence.puml` 命名一致；若有差異，同步更新 `.puml` 並重新產生 PNG
-- [ ] T034 人工驗證（使用真實學習單）：在雲端資料夾中準備至少一份單題範本與一份題組範本；啟動伺服器後分別匯入兩份學習單，核對：（1）題數是否與學習單「題號」欄不重複項目一致；（2）每題的作答格數是否符合（單題 1 格、題組依小題數）；記錄驗證結果
-- [ ] T035 [P] 金鑰安全確認：確認服務帳戶金鑰 JSON 已放置於 `.env` 中 `GOOGLE_SERVICE_ACCOUNT_KEY_PATH` 指定的路徑；執行 `git status` 確認金鑰檔未出現在追蹤清單中（應被 `.gitignore` 排除）；若出現則立即移除並執行 `git rm --cached <path>`
-- [ ] T036 執行 quickstart.md 手動驗證流程（場景 A–E），記錄結果
+- [x] T029 整合測試：執行 `npm test`，確認全部測試通過；回報通過數量
+- [x] T030 [P] 確認 `src/config.js` 在缺少 `GOOGLE_SERVICE_ACCOUNT_KEY_PATH` 或 `GOOGLE_DRIVE_FOLDER_ID` 時正確 `process.exit(1)`；`credentials/` 已加入 `.gitignore`；`.env.example` 包含兩個新環境變數
+- [x] T031 [P] 確認所有前端文字、按鈕標籤、錯誤訊息均為繁體中文（constitution 原則 7）
+- [x] T032 [P] 確認所有 API 錯誤訊息不含堆疊追蹤或內部路徑（constitution 原則 2）
+- [x] T033 [P] 圖表一致性驗證（constitution 原則 1）：確認 `src/` 中的類別名稱（如 `worksheetParser`、`sheetsService`、`questions`）、匯出方法名稱、API 路由路徑均與 `diagrams/002-class.puml`、`diagrams/002-component.puml`、`diagrams/002-sequence.puml` 命名一致；若有差異，同步更新 `.puml` 並重新產生 PNG
+- [x] T034 人工驗證（使用真實學習單）：在雲端資料夾中準備至少一份單題範本與一份題組範本；啟動伺服器後分別匯入兩份學習單，核對：（1）題數是否與學習單「題號」欄不重複項目一致；（2）每題的作答格數是否符合（單題 1 格、題組依小題數）；記錄驗證結果
+- [x] T035 [P] 金鑰安全確認：確認服務帳戶金鑰 JSON 已放置於 `.env` 中 `GOOGLE_SERVICE_ACCOUNT_KEY_PATH` 指定的路徑；執行 `git status` 確認金鑰檔未出現在追蹤清單中（應被 `.gitignore` 排除）；若出現則立即移除並執行 `git rm --cached <path>`
+- [x] T036 執行 quickstart.md 手動驗證流程（場景 A–E），記錄結果
 
 ---
 

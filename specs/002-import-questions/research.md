@@ -1,6 +1,6 @@
 # Research: 匯入題目與題目開關
 
-**Branch**: `002-import-questions` | **Date**: 2026-11-28
+**Branch**: `002-question-import` | **Date**: 2026-11-28
 
 ---
 
@@ -51,7 +51,7 @@
 
 ## 決策 5：題目記憶體儲存結構
 
-**Decision**: 沿用 001 的 `store/*.js` 模式，新增 `src/store/questions.js`，使用 `Map` 儲存，以問題流水號（`'1'`、`'2'`…）為 key，值為 `{ id, questionNumber, status, answerCells, worksheetId }` 物件。另以 `currentWorksheetId` 記錄目前匯入的試算表 ID，供重新匯入時清除舊資料使用。
+**Decision**: 沿用 001 的 `store/*.js` 模式，新增 `src/store/questions.js`，使用 `Map` 儲存，以 `questionNumber`（`'1'`、`'2'`…）為 key，值為 `{ questionNumber, status, answerCells }` 物件；無獨立 `id` 欄位。store 另以獨立欄位 `worksheetId` 記錄目前匯入的試算表 ID，供重新匯入時清除舊資料使用。
 **Rationale**: 與 001 一致；無需資料庫依賴；題目狀態是短暫的課堂資料，重啟即重置符合使用情境。
 **Alternatives considered**:
 - 使用陣列：查詢與更新需迭代，Map 效能更佳。
