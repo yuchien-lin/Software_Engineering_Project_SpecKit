@@ -20,7 +20,7 @@
 | receivedAtHr | bigint | 高精度收件時間（`process.hrtime.bigint()`，奈秒），用於精確排序 |
 | serialNumber | number | 全域遞增流水號（`SerialGenerator.next()`） |
 | adjudicatedAt | bigint | 判定時間；本子功能 = `receivedAtHr`（延遲為 0） |
-| result | string | `'RECEIVED'` \| `'FINISHED'` \| `'INVALID'` |
+| result | string | `'RECEIVED'` \| `'FINISHED'` \| `'INVALID'`；AnswerStore 只會存入 `'RECEIVED'`，`'FINISHED'` 與 `'INVALID'` 只作為回覆，不存入 |
 | invalidReason | string\|null | 無效原因；`result !== 'INVALID'` 時為 null |
 | isDuplicate | boolean | 是否為重複筆；初始值 `false`，由 QueueProcessor 在處理時設定 |
 
@@ -92,7 +92,7 @@
 | `queue: Answer[]` | 模組層級陣列；依流水號遞增排列（FIFO） |
 | `enqueue(answer)` | 推入佇列尾端 |
 | `dequeueAll(): Answer[]` | 取出所有待處理答案（清空佇列）；供 QueueProcessor 呼叫 |
-| `getPendingCount(): number` | 回傳尚未處理的佇列長度（供關題等待確認使用） |
+| `getPendingCount(): number` | 回傳尚未處理的佇列長度（目前未被呼叫） |
 
 ### QueueProcessor（背景佇列處理器）
 
@@ -110,7 +110,8 @@
 | 成員 | 說明 |
 |------|------|
 | `_finalResults: Map<string, Answer>` | 模組層級 Map；key = questionNumber；存放已確定的最終第一名 |
-| `getProvisionalFirst(questionNumber): Answer\|null` | 依 `AnswerStore.getRanking()` 取暫定第一名 |
+| `getProvisionalFirst(questionNumber): Answer\|null` | 即時呼叫 `AnswerStore.getRanking()` 取第一筆（不快取，每次都重新計算） |
+| `updateProvisionalRanking(questionNumber): void` | QueueProcessor 在每次處理非重複筆後呼叫；本函式為空函式，暫定第一名由 `getProvisionalFirst()` 即時計算，不需額外狀態 |
 | `finalizeRanking(questionNumber): void` | **由教師關題路由在 `processAll()` 完成後呼叫**（即使佇列已空也執行）；從 AnswerStore 取排名後將第一名存入 `_finalResults` |
 | `getFinalFirst(questionNumber): Answer\|null` | 供後續子功能查詢最終第一名的 `studentId` 與 `group` |
 

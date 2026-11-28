@@ -94,7 +94,9 @@ test/
 ├── answersStore.test.js     ← 新增：存取、排序
 ├── submitQueue.test.js      ← 新增：FIFO 順序、_processedSet 去重邏輯
 ├── submitApi.test.js        ← 新增：收件流程端對端（session mock）
-└── stress.test.js           ← 新增：壓力測試（100 位學生、290 字、3 秒）
+├── stress.test.js           ← 新增：壓力測試（100 位學生、290 字、3 秒）
+├── rankingModule.test.js    ← 新增：RankingModule 暫定 / 最終第一名邏輯
+└── rankingIntegration.test.js ← 新增：排名整合測試（依序送出、去重、同組、空佇列）
 ```
 
 ### 修改原始碼（⚠ 003 修改既有檔案）
@@ -105,11 +107,17 @@ src/
 │   └── questions.js       ← 修改（002）：PATCH .../open 與 .../finish 加入 io.emit 推播
 ├── middleware/
 │   └── accessControl.js   ← 修改（001）：新增 requireStudentApi（JSON 回應版學生驗證）
-└── server.js              ← 修改（001）：新增 app.set('io', io)
+└── server.js              ← 修改（001）：新增 app.set('io', io)；修改（T033）：斷線時只刪除同一 socket 的 socketsStore 紀錄
 
 public/
 └── student/
-    └── waiting.html       ← 修改（001）：監聽 question:open 事件後跳轉至 /student/questions
+    ├── waiting.html       ← 修改（001）：監聽 question:open 事件後跳轉至 /student/questions；修改（T035）：session:expired 改為直接導向
+    ├── questions.html     ← 修改（T035）：session:expired 改為直接導向
+    └── answer.html        ← 修改（T035）：session:expired 改為直接導向
+
+public/
+└── teacher/
+    └── console.html       ← 修改（T034）：所有 API 呼叫與 60 秒輪詢偵測 Session 過期後自動導向
 ```
 
 **結構決策**：Web 應用程式模式（前後端同源），沿用 001/002 結構；`requireStudentApi` 與現有 `requireStudent` 分離以支援 API 路由的 JSON 錯誤回應。

@@ -6,7 +6,7 @@
 
 ---
 
-## 決策 1：高精度收件時間記錄（F-09）
+## 決策 1：高精度收件時間記錄
 
 **決策**：每筆答案到達伺服器時，同時記錄兩個時間：
 - `receivedAtHr`：`process.hrtime.bigint()` 的 BigInt 值（奈秒精度，型別 bigint），用於排序比較
@@ -121,7 +121,7 @@
 
 **決策**：
 - 所有單元測試使用 `node:test` + 假值環境變數，不連接真實 Google 服務
-- `questionsStore`、`answersStore`、`serialGenerator`、`submitQueue`、`inputValidator` 各有獨立單元測試
+- `questionsStore`、`answersStore`、`serialGenerator`、`submitQueue`、`answerValidator` 各有獨立單元測試
 - 壓力測試以 `node:test` 撰寫，模擬 100 位學生在 3 秒內送出約 290 字的答案；以程序內模擬（直接呼叫 submit handler），驗證流水號不重複、無遺漏、順序正確
 
 ---

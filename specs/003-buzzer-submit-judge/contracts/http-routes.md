@@ -131,4 +131,4 @@
 | `GET /student/questions` | 題目選單頁 |
 | `GET /student/answer` | 作答頁（`?questionNumber=N` 查詢字串指定題號） |
 
-以上由 `express.static` 自動提供，無需額外路由。
+以上由 `src/routes/student.js` 提供，套用 `requireStudent` 中介層（無 Session → 302 導向 `/student/login`）後，回傳對應的靜態 HTML 檔案。

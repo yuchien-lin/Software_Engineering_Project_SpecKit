@@ -36,7 +36,7 @@
 - [x] T003 [P] 建立 `src/store/serial.js`：模組層級 `let counter = 0`；`next()` 回傳 `++counter`（同步原子操作，Node.js 單執行緒保證無競態）；`reset()` 測試專用，將 counter 歸零
 - [x] T004 [P] 建立 `src/services/answerValidator.js`：匯出 `validate(entries)` 函式；驗證每個 `entry.text`：(1) `entry.text.trim().length > 0`（非空白）；(2) `[...entry.text].length <= 300`（Unicode code point 計數，不可用 `str.length`）；驗證失敗回傳 `{ ok: false, reason: '...' }`
 - [x] T005 [P] 建立 `src/store/answers.js`：`Map<questionNumber, Answer[]>` 記憶體儲存；實作 `save(answer)`（answer 初始含 `isDuplicate: false`）、`findFirst(questionNumber, studentId): Answer|null`（回傳第一筆 `isDuplicate === false` 的答案）、`getRanking(questionNumber): Answer[]`（僅回傳 `isDuplicate === false` 的答案，依 `adjudicatedAt` 升冪，相同時 `serialNumber` 升冪）、`getAllByQuestion(questionNumber, { excludeDuplicates?: boolean }): Answer[]`（`excludeDuplicates: true` 時過濾 `isDuplicate === true` 的筆）
-- [x] T006 建立 `src/store/ranking.js`：`Map<questionNumber, Answer>` 的 `_finalResults`；`getProvisionalFirst(questionNumber)` 呼叫 `answersStore.getRanking()` 取第一筆；`updateProvisionalRanking(questionNumber)` 供 QueueProcessor 在每次處理非重複筆後呼叫，更新暫定第一名（內部呼叫 `answersStore.getRanking()` 取最新第一筆）；`finalizeRanking(questionNumber)` 從 `answersStore.getRanking()` 取第一名存入 `_finalResults`（無任何答案時 `_finalResults` 設 `null`，不拋出例外）；`getFinalFirst(questionNumber)` 供後續子功能查詢（回傳 `studentId` 與 `group`，尚未確定時回傳 `null`）
+- [x] T006 建立 `src/store/ranking.js`：`Map<questionNumber, Answer>` 的 `_finalResults`；`getProvisionalFirst(questionNumber)` 呼叫 `answersStore.getRanking()` 取第一筆（即時計算，不快取）；`updateProvisionalRanking(questionNumber)` 為空函式（QueueProcessor 在每次處理非重複筆後呼叫，暫定第一名實際上由 `getProvisionalFirst()` 呼叫 `getRanking()` 即時計算，不需額外狀態）；`finalizeRanking(questionNumber)` 從 `answersStore.getRanking()` 取第一名存入 `_finalResults`（無任何答案時 `_finalResults` 設 `null`，不拋出例外）；`getFinalFirst(questionNumber)` 供後續子功能查詢（回傳 `studentId` 與 `group`，尚未確定時回傳 `null`）
 - [x] T007 建立 `src/store/submitQueue.js`：`SubmitQueue`（模組層級 `queue: Answer[]`，`enqueue(answer)`，`dequeueAll(): Answer[]`）與 `QueueProcessor`（`_processedSet: Set<string>`，key 格式 `"studentId:questionNumber"`；`processAll()` 依 `serialNumber` 順序處理：已存在於 `_processedSet` → 設 `answer.isDuplicate = true`、不計入排名；未存在 → 加入 `_processedSet`、設 `answer.adjudicatedAt = answer.receivedAtHr + 0n`、呼叫 `rankingModule.updateProvisionalRanking()`）
 
 **Checkpoint**: 所有後端 Store 模組就緒，US2 GET API 與 US3 POST API 可開始實作。
@@ -120,7 +120,7 @@
 - [x] T021 [P] [US6] 建立 `test/submitQueue.test.js`：測試 `enqueue`/`dequeueAll` FIFO 順序；測試 `processAll` 第一次出現的 `studentId:questionNumber` 組合不標記 `isDuplicate`；測試第二次相同組合標記 `answer.isDuplicate = true` 且不加入排名；測試 `adjudicatedAt === receivedAtHr + 0n`
 - [x] T022 [P] [US6] 建立 `test/submitApi.test.js`：以 session mock（假 `studentId`、假 `group`）模擬端對端收件流程；測試題目開放中：回 `{ ok: true, result: 'RECEIVED' }`；測試題目已截止：回 `{ ok: false, result: 'FINISHED' }`；測試格式錯誤（空白、超 300 字）：回 `{ ok: false, result: 'INVALID', reason }`；測試 Session 過期：回 401 JSON；環境變數使用假值
 - [x] T023 [P] [US6] 建立 `test/stress.test.js`：程序內模擬 100 位學生在 3 秒內各送出 ~290 個 Unicode 字元的答案；驗證流水號 1–100 全部存在（無遺漏）、無重複、依遞增排列（SC-002）；環境變數使用假值，不連接 Google 服務（FR-026）
-- [x] T026 [P] [US6] 建立 `test/rankingModule.test.js`：測試 `updateProvisionalRanking(questionNumber)` 在每次加入非重複筆後更新暫定第一名；測試 `getProvisionalFirst()` 在 `updateProvisionalRanking()` 後回傳正確結果；測試 `finalizeRanking(questionNumber)` 後 `getFinalFirst(questionNumber)` 回傳正確 `studentId` 與 `group`；測試佇列為空（無任何答案）時 `finalizeRanking()` 不拋出例外且 `getFinalFirst()` 回傳 `null`；環境變數使用假值
+- [x] T026 [P] [US6] 建立 `test/rankingModule.test.js`：測試呼叫 `updateProvisionalRanking(questionNumber)`（空函式）後，`getProvisionalFirst()` 即時計算出正確的暫定第一名；測試 `getProvisionalFirst()` 在加入非重複筆後回傳正確結果；測試 `finalizeRanking(questionNumber)` 後 `getFinalFirst(questionNumber)` 回傳正確 `studentId` 與 `group`；測試佇列為空（無任何答案）時 `finalizeRanking()` 不拋出例外且 `getFinalFirst()` 回傳 `null`；環境變數使用假值
 
 **Checkpoint**: US6 完整可驗證——所有測試 PASS，壓力測試流水號驗證通過。
 
@@ -131,8 +131,8 @@
 **Purpose**: 人工走過快速驗證指南，確認完整功能鏈路正確。
 
 - [x] T024 執行完整測試套件：`npm test`（確認 package.json 的 test 指令含所有測試檔）；**003 新增測試**（T018–T023、T026、T030）全部 PASS；**同時確認 001、002 原有測試仍通過**（T008/T015 已以 `if (io)` 防呆，002 無 io 設定時開關題路由不出錯）；回報各測試 PASS/FAIL 結果（Constitution 原則 5）
-- [ ] T025 依 `specs/003-buzzer-submit-judge/quickstart.md` 人工走過以下情境並確認所有預期結果正確：情境 A（自動跳轉，**計時確認 2 秒內完成**，SC-001）；情境 B（單題送出）；情境 C（題組 + 300 字驗證）；情境 D（關題鎖定）；情境 E（自動重送）；情境 F（重整恢復）；情境 G（Session 過期）；情境 H（重複送出只採第一筆）；情境 I（同組兩人各自送出）；情境 K（壓力測試）；**額外驗證**：學生正在作答頁時教師開放新題目，確認作答頁不跳轉不打斷（FR-003）
-- [x] T027 [P] implement 完成後，逐一比對 `diagrams/003/003-class.puml`、`diagrams/003/003-sequence.puml`、`diagrams/003/003-component.puml` 中的方法名稱、參數、欄位名稱與實際程式碼是否一致；若有不符則更新對應 `.puml` 並重新產生 PNG（Constitution 原則 1）
+- [x] T025 依 `specs/003-buzzer-submit-judge/quickstart.md` 人工走過以下情境並確認所有預期結果正確：情境 A（自動跳轉，**計時確認 2 秒內完成**，SC-001）；情境 B（單題送出）；情境 C（題組 + 300 字驗證）；情境 D（關題鎖定）；情境 E（自動重送）；情境 F（重整恢復）；情境 G（Session 過期）；情境 H（重複送出只採第一筆）；情境 I（同組兩人各自送出）；情境 K（壓力測試）；**額外驗證**：學生正在作答頁時教師開放新題目，確認作答頁不跳轉不打斷（FR-003）；**走查結果**：人工走查已完成，全數通過；情境 E 分為 E-1（伺服器無回應）與 E-2（離線）皆通過；情境 G 以暫時縮短 Session 為 2 分鐘測試，通過；情境 H、I 畫面看不到第一名（屬 004），以整合測試 T030 驗證
+- [ ] T027 [P] implement 完成後，逐一比對 `diagrams/003/003-class.puml`、`diagrams/003/003-sequence.puml`、`diagrams/003/003-component.puml` 中的方法名稱、參數、欄位名稱與實際程式碼是否一致；若有不符則更新對應 `.puml` 並重新產生 PNG（Constitution 原則 1）
 
 ---
 
@@ -161,6 +161,14 @@
 
 ---
 
+## 修正：重送間隔
+
+**原因**: 人工驗證發現重送間隔不符 spec FR-013。伺服器無回應時，請求逾時 3 秒後 `.catch()` 再等 3 秒，實際間隔 6 秒；網路立刻中斷時，`.catch()` 等 3 秒，間隔才正確。應改為每次送出起算滿 3 秒就重送，不論是逾時還是立刻失敗，間隔均為 3 秒。
+
+- [x] T032 修正 `public/student/answer.html` `sendWithRetry`：在函式起始記錄 `const startTime = Date.now()`，於 `.catch()` 中計算 `const delay = Math.max(0, TIMEOUT_MS - (Date.now() - startTime))`，以 `delay` 取代原本固定的 `TIMEOUT_MS` 作為 `setTimeout` 延遲，確保每次重送間隔恰好 3 秒（逾時立刻重送、立刻失敗等候剩餘時間）；不影響 T031 的 `showOverlay`/`showStatus` 行為、`question:finish` 處理、已送出/已截止/未計入顯示（FR-013）
+
+---
+
 ## 修正：Session 過期通知
 
 **原因**: 人工驗證發現 Session 過期後，學生作答頁與教師控制台不會自動顯示「登入已過期」並導向登入頁，不符 FR-015。
@@ -168,16 +176,18 @@
 - 教師端：控制台各 API 呼叫收到 403 + 過期錯誤時只顯示在畫面上，不自動導向登入頁。
 
 - [x] T033 修正 `src/server.js` Socket.IO 斷線處理：`disconnect` 回呼中，`connectionStatus` 改為 `'offline'` 與 `socketsStore.del(studentId)` 均需先確認 `socketsStore.get(studentId) === socket`（同一個 socket 實例）再執行，避免換頁時舊 socket 斷線覆蓋新頁面的 socket 紀錄（此修正無法以現有 node:test 框架自動測試，僅人工驗證）
-- [x] T034 修正 `public/teacher/console.html`
-- [x] T035 修正 `public/student/waiting.html`、`public/student/questions.html`、`public/student/answer.html`：移除 `session:expired` 事件處理中的 `alert()`，改為直接執行 `location.href = '/student/login?expired=1'`（登入頁已依 `?expired=1` 顯示「登入已過期，請重新登入」，不需額外 alert）；`session:kicked` 的 `alert` 保留不改（FR-014）：(1) 新增輔助函式 `redirectIfExpired(status, data)`，當 `status === 403` 且 `data.error` 含「過期」時導向 `/teacher/login?expired=1` 並回傳 `true`；(2) 所有 API 呼叫（`loadQuestions`、`loadWorksheets`、`patchQuestion`、`importWorksheet`、連結匯入）在解析 JSON 後立即呼叫 `redirectIfExpired`，若回傳 `true` 則 `return`；(3) 頁面載入後以 `setInterval` 每 60 秒呼叫 `GET /api/teacher/questions`，若觸發過期條件則 `redirectIfExpired` 自動導向（此修正為前端行為，僅人工驗證）
+- [x] T034 修正 `public/teacher/console.html`：(1) 新增輔助函式 `redirectIfExpired(status, data)`，當 `status === 403` 且 `data.error` 含「過期」時導向 `/teacher/login?expired=1` 並回傳 `true`；(2) 所有 API 呼叫（`loadQuestions`、`loadWorksheets`、`patchQuestion`、`importWorksheet`、連結匯入）在解析 JSON 後立即呼叫 `redirectIfExpired`，若回傳 `true` 則 `return`；(3) 頁面載入後以 `setInterval` 每 60 秒呼叫 `GET /api/teacher/questions`，若觸發過期條件則 `redirectIfExpired` 自動導向（此修正為前端行為，僅人工驗證）
+- [x] T035 修正 `public/student/waiting.html`、`public/student/questions.html`、`public/student/answer.html`：移除 `session:expired` 事件處理中的 `alert()`，改為直接執行 `location.href = '/student/login?expired=1'`（登入頁已依 `?expired=1` 顯示「登入已過期，請重新登入」，不需額外 alert）；`session:kicked` 的 `alert` 保留不改（FR-014）
 
 ---
 
-## 修正：重送間隔
+## 修正：文件與程式一致性（人工檢查補正）
 
-**原因**: 人工驗證發現重送間隔不符 spec FR-013。伺服器無回應時，請求逾時 3 秒後 `.catch()` 再等 3 秒，實際間隔 6 秒；網路立刻中斷時，`.catch()` 等 3 秒，間隔才正確。應改為每次送出起算滿 3 秒就重送，不論是逾時還是立刻失敗，間隔均為 3 秒。
+**原因**: 人工檢查發現多處文件說明與程式實際行為不符。
 
-- [x] T032 修正 `public/student/answer.html` `sendWithRetry`：在函式起始記錄 `const startTime = Date.now()`，於 `.catch()` 中計算 `const delay = Math.max(0, TIMEOUT_MS - (Date.now() - startTime))`，以 `delay` 取代原本固定的 `TIMEOUT_MS` 作為 `setTimeout` 延遲，確保每次重送間隔恰好 3 秒（逾時立刻重送、立刻失敗等候剩餘時間）；不影響 T031 的 `showOverlay`/`showStatus` 行為、`question:finish` 處理、已送出/已截止/未計入顯示（FR-013）
+- [x] T036 修正以下文件（僅改文件，不改程式與圖表）：(1) `data-model.md`：RankingModule 補上 `updateProvisionalRanking(questionNumber): void`（空函式，QueueProcessor 呼叫，暫定第一名由 `getProvisionalFirst()` 即時計算）；`SubmitQueue.getPendingCount()` 說明改為「目前未被呼叫」；(2) `contracts/http-routes.md`：學生頁面路由改為程式實際做法（`src/routes/student.js` 提供並套用 `requireStudent`）；(3) `contracts/socketio-events.md`：`question:open` 作答頁行為改為「不監聽，不打斷」；`question:finish` 傳送中行為改為實際行為（尚未收到伺服器回覆時先顯示「已截止」，之後收到回覆再依回覆顯示）；`session:expired` 改為直接導向不使用 alert；(4) `quickstart.md`：情境 E-2 預期結果更新；「人工驗證排序一致性」更新為以整合測試驗證；(5) `plan.md`：test/ 清單補 `rankingModule.test.js` 與 `rankingIntegration.test.js`；(6) `research.md`：決策 7 `inputValidator` 改為 `answerValidator`；決策 1 標題刪除「（F-09）」
+- [x] T037 補正以下文件（僅改文件，不改程式與圖表）：(1) `contracts/socketio-events.md`：「沿用事件」標題改為「沿用事件（001 已定義，003 修正前端處理與斷線條件）」；`disconnect` 列說明改為：學生關閉分頁或換頁；只有 `socketsStore` 中記錄的仍是此 socket 時，才更新 `connectionStatus = 'offline'` 並刪除紀錄（T033）；(2) `tasks.md` T026：「測試 `updateProvisionalRanking(questionNumber)` 在每次加入非重複筆後更新暫定第一名」改為「測試呼叫 `updateProvisionalRanking(questionNumber)`（空函式）後，`getProvisionalFirst()` 即時計算出正確的暫定第一名」；(3) `tasks.md` T025：打勾並補上走查結果備注
+- [x] T038 補正以下文件（僅改文件，不改程式與圖表）：(1) `spec.md` Key Entities：Question 刪除「開始時間、停止時間」（程式未記錄）；Answer 的判定結果改為「只儲存已送出（RECEIVED）的答案；已截止與無效直接回覆，不儲存」；(2) `data-model.md` Answer 的 `result` 欄位說明補上：AnswerStore 只會存入 `'RECEIVED'`；`'FINISHED'` 與 `'INVALID'` 只作為回覆，不存入；(3) `quickstart.md` 情境 H、I 開頭各補一行：AnswerStore 內容與 `getFinalFirst()` 結果無法從畫面觀察，以整合測試 `test/rankingIntegration.test.js`（T030）驗證；畫面確認待 004 完成後補做；(4) `plan.md`「修改原始碼」清單補上 T033–T035 修改的檔案
 
 ---
 
