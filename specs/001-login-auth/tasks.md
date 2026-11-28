@@ -178,6 +178,34 @@
 
 ---
 
+## 修正：圖表與文件一致性（人工檢查補正）
+
+**目的**：T031 打勾時圖表仍使用中文代稱而非程式函式名稱，人工檢查發現後補正文件；不改程式碼。
+
+- [x] T043 在 `specs/001-login-auth/tasks.md` 新增本區段（此任務）
+- [x] T044 [P] 改寫 `diagrams/001/001-class.puml`：以程式實際類別與函式名稱替換中文代稱（inputValidator、validateStudentId、validateGroup、validateTeacherFields；teacherAuth、verifyTeacher；studentAuth、loginOrReconnect；sessionManager、createSession、destroySession、destroyByUserId；accessControl、requireTeacher、requireStudent；teacherLogout、logout；students store、sockets store）；刪除程式中不存在的方法；重新產生 PNG
+- [x] T045 [P] 改寫 `diagrams/001/001-component.puml`：組件名稱改用程式實際模組名稱（inputValidator.js 等），刪除程式中沒有的方法描述
+- [x] T046 [P] 更新 `specs/001-login-auth/contracts/http-routes.md`：教師登出無 Session 改為 403「請先登入」；控制台 Session 過期改為 302 /teacher/login?expired=1；補上 GET /api/student/me
+- [x] T047 [P] 更新 `specs/001-login-auth/contracts/socketio-events.md`：連線驗證改為握手時 io.use 拒絕；補上 session:expired 事件；斷線處理改為 socket.data.studentId；question:open 標註 003 payload
+- [x] T048 [P] 更新 `specs/001-login-auth/data-model.md`：刪除 Session 的 createdAt（程式未儲存）；connectionStatus 的 answering 加注「目前尚未實作，由後續子功能處理」
+- [x] T049 [P] 在 `specs/001-login-auth/verification.md` 問題與修正紀錄新增第 7 條
+
+**二次補正（人工核對 T043–T049 後發現）**
+
+- [x] T050 改寫 `diagrams/001/001-sequence.puml`：所有後端參與者改用程式實際模組名稱（routes/teacher.js、routes/student.js、inputValidator、teacherAuth.verifyTeacher、studentAuth.loginOrReconnect、sessionManager、accessControl.requireTeacher/requireStudent、teacherLogout.logout）；流程依程式實際呼叫順序（前端頁面先連到路由，路由再呼叫服務）；重新產生 PNG
+- [x] T051 修正 `diagrams/001/001-class.puml`：（1）刪除 `teacherAuth → sessionManager` 關係（createSession 由 routes/teacher.js 呼叫）；（2）刪除 `accessControl → sessionManager` 關係（accessControl 直接讀 req.session，不呼叫 sessionManager）；（3）新增 routes/teacher.js 與 routes/student.js 類別及其呼叫關係；（4）`destroyByUserId` 改為回傳 Promise（`destroyByUserId(sessionStore, userId): Promise`）；（5）刪除 AnswerRecord 欄位，改為備註「作答紀錄由 003 的 Answer 定義」
+- [x] T052 修正 `diagrams/001/001-component.puml`：（1）新增 routes/teacher.js、routes/student.js 組件；（2）前端登入頁先連到路由再到服務模組；（3）刪除 `accessControl → SessionStore` 關係（accessControl 讀 req.session，非直接存取 MemoryStore）
+- [x] T053 在 `specs/001-login-auth/verification.md` 更新第 7 條，將時序圖納入範圍並更新任務編號
+
+**三次補正（人工核對 T050–T053 後發現）**
+
+- [x] T054 [P] 修正 `specs/001-login-auth/contracts/http-routes.md`：GET /api/student/me 成功回應改為程式實際的 `{ "ok": true, "studentId": "...", "group": N }`
+- [x] T055 [P] 修正 `specs/001-login-auth/data-model.md`：（1）踢除規則改為 `sessionManager.destroyByUserId(sessionStore, studentId)`；（2）狀態轉換「題目開放 → answering」補注「目前尚未實作，由後續子功能處理」
+- [x] T056 [P] 修正 `diagrams/001/001-class.puml`：（1）routes/teacher.js 補 GET /teacher/login；（2）routes/student.js 補 GET /student/login；（3）新增 TRouter → accessControl、SRouter → accessControl 的使用關係；重新產生 PNG
+- [x] T057 [P] 在 `specs/001-login-auth/verification.md` 四、已知限制新增教師端 FR-015 部分符合說明
+
+---
+
 ## 相依關係與執行順序
 
 ### Phase 相依

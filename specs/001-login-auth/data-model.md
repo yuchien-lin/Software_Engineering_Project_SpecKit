@@ -29,14 +29,14 @@
 |------|------|---------|
 | studentId | string | 不可空白；長度上限 10 個字元 |
 | group | number (正整數) | 必須 ≥ 1；非整數、0、負數均拒絕 |
-| connectionStatus | enum | `'waiting'` \| `'answering'` \| `'offline'` |
+| connectionStatus | enum | `'waiting'` \| `'answering'` \| `'offline'`（`answering` 目前尚未實作，由後續子功能處理） |
 | firstLoginAt | Date | 首次建立學生紀錄時設定 |
 
 **狀態轉換**：
 - 學生首次登入 → `waiting`
 - Socket.IO 斷線（關閉分頁）→ `offline`
 - Socket.IO 重新連線 → `waiting`
-- 題目開放（後續子功能定義）→ `answering`
+- 題目開放（後續子功能定義）→ `answering`（目前尚未實作，由後續子功能處理）
 
 **唯一性規則**：studentId 為唯一識別碼；同一 studentId 重新登入時不建立新紀錄，更新連線狀態並踢除舊 Session。
 
@@ -51,11 +51,10 @@
 | sessionId | string | 由 express-session 自動產生；透過 HttpOnly Cookie 傳遞 |
 | userId | string | 教師帳號 或 學生學號 |
 | role | enum | `'teacher'` \| `'student'` |
-| createdAt | Date | Session 建立時間 |
-| expiresAt | Date | createdAt + 4 小時 |
+| expiresAt | Date | 建立時計算：`Date.now() + 4 * 3600 * 1000` |
 
 **到期規則**：
-- Session 資料中儲存 `expiresAt = createdAt + 4 小時`，到期判斷由存取控制中介層在伺服器端執行
+- Session 資料中儲存 `expiresAt = Date.now() + 4 小時`（`createdAt` 不另存），到期判斷由存取控制中介層在伺服器端執行
 - Cookie 的 `maxAge` 設為 24 小時（長於 Session 實際有效期），確保 Cookie 不會比 Session 更早消失
 - 存取控制中介層依此區分三種情況：
   - Cookie 不存在 / Session 資料不存在 → 「未登入」→ 導向登入頁
@@ -63,7 +62,7 @@
   - Session 資料存在且 `now ≤ expiresAt` → 允許存取
 
 **踢除規則**：
-- 同一 studentId 再次登入時，呼叫 `SessionManager.destroyByUserId(studentId)` 使所有既有 Session 失效
+- 同一 studentId 再次登入時，呼叫 `sessionManager.destroyByUserId(sessionStore, studentId)` 使所有既有 Session 失效
 - 教師登出時，只使教師自身的 Session 失效，不影響學生 Session
 
 ---

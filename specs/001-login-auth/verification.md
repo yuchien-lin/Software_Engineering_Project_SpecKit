@@ -29,9 +29,11 @@
 4. AI 執行測試時在指令中帶入測試帳密 → 更換 .env 帳密，並改由測試檔自行設定假帳密
 5. npm audit 發現 express、express-session 有高風險漏洞 → 升級至安全版本後 0 漏洞
 6. 規劃階段發現 Cookie 到期後無法區分「未登入」與「登入已過期」、timingSafeEqual 長度不同會出錯 → 改為伺服器記錄到期時間、HMAC 後比對
+7. T031 已打勾，但類別圖、組件圖與時序圖仍使用中文代稱而非程式函式名稱，且部分關係不符實際呼叫路徑（如 teacherAuth 錯誤指向 sessionManager、accessControl 錯誤指向 SessionStore），任務實際未完成 → 人工核對後補正（T043–T057）
 
 ## 四、已知限制
 - 組別輸入錯誤後無法自行修改（依 F-03 不能換組）；未來可考慮在尚未作答前允許換組
+- FR-015（Session 到期通知）教師端僅部分符合：教師在控制台操作時若 Session 已過期，API 回傳「登入已過期」只會顯示在畫面上，不會自動導向登入頁，需使用者手動重新整理後才會觸發 `requireTeacher` 導向 `/teacher/login?expired=1`；學生端有 `session:expired` Socket.IO 推送（server.js 每 60 秒掃描），FR-015 學生端完整符合
 
 ## 五、SpecKit 流程（補記）
 - 001 實作時未執行 /speckit-analyze，於 2026-11-28 002 完成後補跑
