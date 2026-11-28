@@ -22,6 +22,7 @@
     .status-invalid { background: #fef3c7; color: #92400e; }
     .status-sending { background: #e0f2fe; color: #0369a1; }
     .back-link { display: block; margin-top: 1.5rem; text-align: center; color: #3b82f6; text-decoration: none; font-size: .9rem; }
+    .status-overlay { text-align: center; font-size: 1rem; padding: 1rem; border-radius: 8px; margin-top: .75rem; }
   </style>
 </head>
 <body>
@@ -29,6 +30,7 @@
     <h1 id="question-title">載入中…</h1>
     <div class="question-label" id="question-label"></div>
     <div id="form-area"></div>
+    <div id="status-area"></div>
     <a class="back-link" href="/student/questions">← 返回題目選單</a>
   </div>
 
@@ -40,9 +42,17 @@
 
     const title = document.getElementById('question-title');
     const formArea = document.getElementById('form-area');
+    const statusArea = document.getElementById('status-area');
 
+    // 最終狀態（已送出／已截止／未計入）：替換 form-area，答案此時已無需保留
     function showStatus(text, cls) {
       formArea.innerHTML = `<div class="status-msg ${cls}">${text}</div>`;
+      statusArea.innerHTML = '';
+    }
+
+    // 傳送中／重試／連線中斷：在 status-area 顯示，保留 form-area 與輸入內容
+    function showOverlay(text, cls) {
+      statusArea.innerHTML = `<div class="status-overlay ${cls}">${text}</div>`;
     }
 
     function lockAll() {
@@ -94,10 +104,11 @@
         .catch(() => {
           clearTimeout(timer);
           if (retryCount < MAX_RETRIES) {
-            showStatus(`傳送中…（第 ${retryCount + 1} 次重試）`, 'status-sending');
+            showOverlay(`傳送中…（第 ${retryCount + 1} 次重試）`, 'status-sending');
             setTimeout(() => sendWithRetry(entries, retryCount + 1), TIMEOUT_MS);
           } else {
-            showStatus('連線中斷，請重新整理頁面', 'status-invalid');
+            // FR-013：連線中斷時保留輸入框與答案內容，訊息顯示於額外區塊
+            showOverlay('連線中斷，請重新整理頁面', 'status-invalid');
           }
         });
     }
@@ -122,7 +133,7 @@
       }
 
       lockAll();
-      showStatus('傳送中…', 'status-sending');
+      showOverlay('傳送中…', 'status-sending');
       sendWithRetry(entries, 0);
     }
 

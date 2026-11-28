@@ -76,7 +76,7 @@
 **Independent Test**: 對單題與題組分別測試：前端空白驗證、300 字限制、送出後鎖定、收到 RECEIVED/FINISHED/INVALID 各顯示正確文字。
 
 - [x] T012 [P] [US3] 在 `src/routes/student.js` 新增 `POST /api/student/answers` 路由：(1) `requireStudentApi`；(2) `SerialGenerator.next()` 取流水號；(3) `receivedAtHr = process.hrtime.bigint()`，`receivedAt = Date.now()`；(4) `questionsStore.isQuestionOpen()` → 否則回 `{ ok: false, result: 'FINISHED' }`；(5) `answerValidator.validate(entries)` → 否則回 `{ ok: false, result: 'INVALID', reason }`（不存入 AnswerStore）；(6) 從 `questionsStore` 補入每個 entry 的 `subLabel`；(7) `answersStore.save(answer)`（`isDuplicate: false`）；(8) `submitQueue.enqueue(answer)`；(9) 回 `{ ok: true, result: 'RECEIVED' }`；(10) `setImmediate(() => queueProcessor.processAll())`
-- [x] T013 [P] [US3] 建立 `public/student/answer.html`：(1) 進入時解析 `?questionNumber=N`，呼叫 `GET /api/student/questions` 取該題資訊，並依 `studentStatus` + `status` 決定初始畫面：`studentStatus === 'SUBMITTED'` → 顯示「已送出」不可再送（FR-013a case 1）；`status === 'FINISHED'` → 顯示「已截止」（FR-013a case 3）；`status === 'OPEN'` + `NOT_ANSWERED` → 顯示作答頁，**MUST NOT** 預填任何暫存答案（不得使用 `localStorage` / `sessionStorage`）（FR-013a case 2）；(2) 依 `answerCells` 長度建立輸入框，以 `subLabel` 標示（`""` 無標示，`"(1)"` 等有標示）；僅顯示題號，不顯示題目敘述（FR-005）；(3) **MUST NOT** 監聽 `question:open`（避免打斷正在作答的學生，FR-003）；(4) 點擊「搶答！」：前端驗證所有 `entry.text.trim() !== ''` 且 `[...entry.text].length ≤ 300`，失敗顯示繁體中文錯誤（FR-008、FR-008a）；通過則立即鎖定所有輸入框與按鈕並顯示「傳送中」（< 100ms，SC-003）；依 `response.result` 決定顯示：`'RECEIVED'` → 顯示「已送出」；`'FINISHED'` → 顯示「已截止」；`'INVALID'` → 顯示「未計入：[reason]」，不開放重新作答（FR-012）
+- [x] T013 [P] [US3] 建立 `public/student/answer.html`：(1) 進入時解析 `?questionNumber=N`，呼叫 `GET /api/student/questions` 取該題資訊，並依 `studentStatus` + `status` 決定初始畫面：`studentStatus === 'SUBMITTED'` → 顯示「已送出」不可再送（FR-013a case 1）；`status === 'FINISHED'` → 顯示「已截止」（FR-013a case 3）；`status === 'OPEN'` + `NOT_ANSWERED` → 顯示作答頁，學生需重新輸入（尚未送出的草稿答案恢復屬子功能 004 的範圍，003 不實作此功能）（FR-013a case 2）；(2) 依 `answerCells` 長度建立輸入框，以 `subLabel` 標示（`""` 無標示，`"(1)"` 等有標示）；僅顯示題號，不顯示題目敘述（FR-005）；(3) **MUST NOT** 監聽 `question:open`（避免打斷正在作答的學生，FR-003）；(4) 點擊「搶答！」：前端驗證所有 `entry.text.trim() !== ''` 且 `[...entry.text].length ≤ 300`，失敗顯示繁體中文錯誤（FR-008、FR-008a）；通過則立即鎖定所有輸入框與按鈕並顯示「傳送中」（< 100ms，SC-003）；依 `response.result` 決定顯示：`'RECEIVED'` → 顯示「已送出」；`'FINISHED'` → 顯示「已截止」；`'INVALID'` → 顯示「未計入：[reason]」，不開放重新作答（FR-012）
 
 **Checkpoint**: US3 獨立可驗證——完整送出流程正常，伺服器回覆顯示正確狀態。
 
@@ -130,7 +130,7 @@
 
 **Purpose**: 人工走過快速驗證指南，確認完整功能鏈路正確。
 
-- [ ] T024 執行完整測試套件：`npm test`（確認 package.json 的 test 指令含所有測試檔）；**003 新增測試**（T018–T023、T026）全部 PASS；**同時確認 001、002 原有測試仍通過**（T008/T015 已以 `if (io)` 防呆，002 無 io 設定時開關題路由不出錯）；回報各測試 PASS/FAIL 結果（Constitution 原則 5）
+- [ ] T024 執行完整測試套件：`npm test`（確認 package.json 的 test 指令含所有測試檔）；**003 新增測試**（T018–T023、T026、T030）全部 PASS；**同時確認 001、002 原有測試仍通過**（T008/T015 已以 `if (io)` 防呆，002 無 io 設定時開關題路由不出錯）；回報各測試 PASS/FAIL 結果（Constitution 原則 5）
 - [ ] T025 依 `specs/003-buzzer-submit-judge/quickstart.md` 人工走過以下情境並確認所有預期結果正確：情境 A（自動跳轉，**計時確認 2 秒內完成**，SC-001）；情境 B（單題送出）；情境 C（題組 + 300 字驗證）；情境 D（關題鎖定）；情境 E（自動重送）；情境 F（重整恢復）；情境 G（Session 過期）；情境 H（重複送出只採第一筆）；情境 I（同組兩人各自送出）；情境 K（壓力測試）；**額外驗證**：學生正在作答頁時教師開放新題目，確認作答頁不跳轉不打斷（FR-003）
 - [ ] T027 [P] implement 完成後，逐一比對 `diagrams/003/003-class.puml`、`diagrams/003/003-sequence.puml`、`diagrams/003/003-component.puml` 中的方法名稱、參數、欄位名稱與實際程式碼是否一致；若有不符則更新對應 `.puml` 並重新產生 PNG（Constitution 原則 1）
 
@@ -150,6 +150,14 @@
 **原因**: 人工驗證無法直接看到第一名畫面（屬於 004），需以自動化整合測試驗證排名判定邏輯。
 
 - [x] T030 [US6] 建立 `test/rankingIntegration.test.js`：(a) 三位學生依序送出、關題後 `getFinalFirst` 為最先送出者的 studentId 與 group；(b) 同一學生送出兩次只採第一筆（isDuplicate 去重）；(c) 同組兩位學生各自送出、第一名的 group 正確；(d) 關題時佇列已空仍能確定第一名（不拋出例外且 getFinalFirst 有值）
+
+---
+
+## 修正：重送失敗時作答區被替換
+
+**原因**: 人工驗證發現網路離線時按「搶答！」，「連線中斷，請重新整理頁面」訊息呼叫 `showStatus()` 覆蓋整個 `form-area`，導致輸入框與答案消失，違反 FR-013。
+
+- [x] T031 修正 `public/student/answer.html`：「連線中斷，請重新整理頁面」以額外區塊顯示，不替換作答區，確保輸入框與答案內容保留在畫面上（FR-013）；「傳送中…」與重試訊息同樣以額外區塊顯示；「已送出」「已截止」「未計入」等最終狀態仍可替換作答區（此時答案已無需保留）
 
 ---
 
