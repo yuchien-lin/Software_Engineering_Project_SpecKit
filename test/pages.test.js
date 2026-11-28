@@ -4,9 +4,9 @@ const assert = require('node:assert/strict');
 const http = require('http');
 
 // 設定測試用環境變數（在載入 server 前設定，dotenv 不覆寫已存在的值）
-process.env.TEACHER_ACCOUNT = process.env.TEACHER_ACCOUNT || 'teacher';
-process.env.TEACHER_PASSWORD = process.env.TEACHER_PASSWORD || 'password123';
-process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'testsecret';
+process.env.TEACHER_ACCOUNT = 'TEST_ACCOUNT';
+process.env.TEACHER_PASSWORD = 'TEST_PASSWORD';
+process.env.SESSION_SECRET = 'TEST_SESSION_SECRET';
 
 const { httpServer } = require('../src/server');
 

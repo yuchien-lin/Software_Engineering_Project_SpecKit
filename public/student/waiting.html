@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>等待中</title>
+  <style>
+    body { font-family: sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; background: #f0f9ff; }
+    .card { background: #fff; padding: 2.5rem 2rem; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.1); width: 340px; text-align: center; }
+    h1 { margin: 0 0 1.5rem; font-size: 1.5rem; }
+    .student-info { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; padding: .75rem 1rem; margin-bottom: 1.5rem; font-size: .9rem; color: #166534; }
+    .status { font-size: 1.1rem; color: #64748b; margin-bottom: 2rem; }
+    .spinner { width: 2rem; height: 2rem; border: 3px solid #e2e8f0; border-top-color: #16a34a; border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 1.5rem; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>課堂搶答系統</h1>
+    <div class="student-info" id="student-info">載入中…</div>
+    <div class="spinner"></div>
+    <p class="status">等待老師發布題目</p>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    // 取得目前學生資訊
+    fetch('/api/student/me')
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.ok) {
+          document.getElementById('student-info').textContent =
+            `學號：${data.studentId}　組別：第 ${data.group} 組`;
+        } else {
+          location.href = '/student/login';
+        }
+      })
+      .catch(() => { location.href = '/student/login'; });
+
+    // Socket.IO 連線
+    const socket = io();
+
+    socket.on('connect_error', () => {
+      // 連線失敗時不做特殊處理（尚無 socket auth，Phase 6 T024 補充）
+    });
+
+    socket.on('question:open', () => {
+      // 題目開放，自動跳轉（後續子功能實作）
+      console.log('題目已開放');
+    });
+
+    socket.on('session:kicked', (data) => {
+      alert(data && data.reason ? data.reason : '此帳號已從其他裝置登入');
+      location.href = '/student/login';
+    });
+
+    socket.on('session:expired', (data) => {
+      alert(data && data.reason ? data.reason : '登入已過期，請重新登入');
+      location.href = '/student/login?expired=1';
+    });
+
+  </script>
+</body>
+</html>

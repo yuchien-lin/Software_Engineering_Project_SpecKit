@@ -4,6 +4,7 @@ const { validateTeacherFields } = require('../services/inputValidator');
 const { verifyTeacher } = require('../services/teacherAuth');
 const { createSession } = require('../services/sessionManager');
 const { requireTeacher } = require('../middleware/accessControl');
+const { logout } = require('../services/teacherLogout');
 
 const router = express.Router();
 
@@ -29,6 +30,10 @@ router.get('/teacher/login', (req, res) => {
 
 router.get('/teacher/console', requireTeacher, (req, res) => {
   return res.sendFile(path.join(__dirname, '../../public/teacher/console.html'));
+});
+
+router.post('/api/teacher/logout', requireTeacher, async (req, res) => {
+  return logout(req, res);
 });
 
 module.exports = router;

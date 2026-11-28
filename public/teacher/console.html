@@ -22,9 +22,16 @@
     <p>歡迎使用課堂搶答系統。</p>
   </main>
   <script>
-    // 登出功能由 US4 T027 實作
-    document.getElementById('logout-btn').addEventListener('click', () => {
-      alert('登出功能即將開放');
+    document.getElementById('logout-btn').addEventListener('click', async () => {
+      try {
+        const res = await fetch('/api/teacher/logout', { method: 'POST' });
+        const data = await res.json();
+        if (data.ok) {
+          location.href = '/teacher/login';
+        }
+      } catch {
+        alert('登出失敗，請稍後再試');
+      }
     });
   </script>
 </body>

@@ -108,15 +108,15 @@
 
 ### 測試（US3）
 
-- [ ] T017 [P] [US3] 建立 `test/inputValidation.test.js`：使用 `node:test`，測試 `inputValidator.validateStudentId`（空白、恰好 10 字、11 字）與 `validateGroup`（1、0、-1、`'abc'`、1.5）；正常案例與邊界案例各至少 1 個（依原則 5）
-- [ ] T018 [P] [US3] 建立 `test/studentAuth.test.js`：使用 `node:test`，測試 `studentAuth.loginOrReconnect`：（1）首次登入建立學生紀錄；（2）相同學號+組別重新連線（作答紀錄保留）；（3）相同學號+不同組別 → 傳回錯誤附原組別
+- [x] T017 [P] [US3] 建立 `test/inputValidation.test.js`：使用 `node:test`，測試 `inputValidator.validateStudentId`（空白、恰好 10 字、11 字）與 `validateGroup`（1、0、-1、`'abc'`、1.5）；正常案例與邊界案例各至少 1 個（依原則 5）
+- [x] T018 [P] [US3] 建立 `test/studentAuth.test.js`：使用 `node:test`，測試 `studentAuth.loginOrReconnect`：（1）首次登入建立學生紀錄；（2）相同學號+組別重新連線（作答紀錄保留）；（3）相同學號+不同組別 → 傳回錯誤附原組別
 
 ### 實作（US3）
 
-- [ ] T019 [US3] 建立 `src/services/studentAuth.js`（對應組件圖「學生驗證模組」）：實作 `loginOrReconnect(studentId, group, sessionStore, req)` → `{ ok, studentId, group, reconnected, error, registeredGroup }`；邏輯：學號不存在 → 建立紀錄（`connectionStatus: 'waiting'`、`firstLoginAt: now`）→ createSession；學號已存在且 group 相同 → destroyByUserId → createSession（作答紀錄保留，不刪除 students Map 中的紀錄）；學號已存在且 group 不同 → 回傳 `{ ok: false, error: '此學號已登記為第 N 組，不可換組', registeredGroup: N }`
-- [ ] T020 [US3] 建立 `src/routes/student.js`：掛載 `POST /api/student/login`（呼叫 `inputValidator` → `studentAuth.loginOrReconnect`）；掛載 `GET /student/waiting`（套用 `accessControl.requireStudent`，回傳 `public/student/waiting.html`）；在 `src/server.js` 中掛載此路由
-- [ ] T021 [P] [US3] 建立 `public/student/login.html`：表單含學號欄位、組別欄位、送出按鈕；前端 JS 在送出前驗證：學號非空白；學號長度 ≤ 10 字；組別為正整數（≥ 1）；顯示對應錯誤訊息（見 spec.md FR-008）；送出後顯示後端傳回的錯誤訊息
-- [ ] T022 [P] [US3] 建立 `public/student/waiting.html`：顯示學生學號（從後端取得）與「等待老師發布題目」文字；初始化 Socket.IO 客戶端連線；監聽 `question:open` 事件（FR-010 框架：此版本收到後只顯示 console.log，自動跳轉至作答畫面遞延至後續子功能，本子功能不驗證跳轉行為）；監聽 `session:kicked` 事件 → 顯示「此帳號已從其他裝置登入」並重新導向 `/student/login`；監聽 `session:expired` 事件 → 顯示「登入已過期，請重新登入」並重新導向 `/student/login`（配合 T035）
+- [x] T019 [US3] 建立 `src/services/studentAuth.js`（對應組件圖「學生驗證模組」）：實作 `loginOrReconnect(studentId, group, sessionStore, req)` → `{ ok, studentId, group, reconnected, error, registeredGroup }`；邏輯：學號不存在 → 建立紀錄（`connectionStatus: 'waiting'`、`firstLoginAt: now`）→ createSession；學號已存在且 group 相同 → destroyByUserId → createSession（作答紀錄保留，不刪除 students Map 中的紀錄）；學號已存在且 group 不同 → 回傳 `{ ok: false, error: '此學號已登記為第 N 組，不可換組', registeredGroup: N }`
+- [x] T020 [US3] 建立 `src/routes/student.js`：掛載 `POST /api/student/login`（呼叫 `inputValidator` → `studentAuth.loginOrReconnect`）；掛載 `GET /student/waiting`（套用 `accessControl.requireStudent`，回傳 `public/student/waiting.html`）；在 `src/server.js` 中掛載此路由
+- [x] T021 [P] [US3] 建立 `public/student/login.html`：表單含學號欄位、組別欄位、送出按鈕；前端 JS 在送出前驗證：學號非空白；學號長度 ≤ 10 字；組別為正整數（≥ 1）；顯示對應錯誤訊息（見 spec.md FR-008）；送出後顯示後端傳回的錯誤訊息
+- [x] T022 [P] [US3] 建立 `public/student/waiting.html`：顯示學生學號（從後端取得）與「等待老師發布題目」文字；初始化 Socket.IO 客戶端連線；監聽 `question:open` 事件（FR-010 框架：此版本收到後只顯示 console.log，自動跳轉至作答畫面遞延至後續子功能，本子功能不驗證跳轉行為）；監聽 `session:kicked` 事件 → 顯示「此帳號已從其他裝置登入」並重新導向 `/student/login`；監聽 `session:expired` 事件 → 顯示「登入已過期，請重新登入」並重新導向 `/student/login`（配合 T035）
 
 **Checkpoint（US3 完成）**：
 - `npm test` 中 inputValidation、studentAuth 測試全數通過
@@ -136,16 +136,16 @@
 
 ### 測試（US4）
 
-- [ ] T023 [P] [US4] 在 `test/studentAuth.test.js` 補充：同學號從第二個裝置登入 → 舊 Session 被踢除、新 Session 建立；作答紀錄（students Map 中的既有資料）保留
-- [ ] T034 [P] [US4] 建立 `test/teacherLogout.test.js`：使用 `node:test`，測試 `teacherLogout.logout`：（1）正常案例：有效教師 Session 呼叫 logout → Session 失效、回傳 `{ ok: true }`；（2）邊界案例：logout 後再次呼叫 logout（Session 已消失）→ 不拋出例外；確認學生 students Map 不受教師登出影響（依原則 5）
+- [x] T023 [P] [US4] 在 `test/studentAuth.test.js` 補充：同學號從第二個裝置登入 → 舊 Session 被踢除、新 Session 建立；作答紀錄（students Map 中的既有資料）保留
+- [x] T034 [P] [US4] 建立 `test/teacherLogout.test.js`：使用 `node:test`，測試 `teacherLogout.logout`：（1）正常案例：有效教師 Session 呼叫 logout → Session 失效、回傳 `{ ok: true }`；（2）邊界案例：logout 後再次呼叫 logout（Session 已消失）→ 不拋出例外；確認學生 students Map 不受教師登出影響（依原則 5）
 
 ### 實作（US4）
 
-- [ ] T024 [US4] 在 `src/server.js` 中設定 Socket.IO 連線驗證（`io.use` 中介層）：握手時驗證 Session 有效且角色=學生；無效則呼叫 `next(new Error('未授權'))`；有效則將 `studentId` 附加至 `socket.data.studentId`
-- [ ] T025 [US4] 實作 Socket.IO `connection` 事件處理：連線後更新對應學生 `connectionStatus = 'waiting'`（`src/store/students.js`）；實作 `disconnect` 事件 → 更新 `connectionStatus = 'offline'`（Session 保留，不刪除）；實作 `session:kicked` 推播：在 `studentAuth.loginOrReconnect` 踢除舊 Session 前，向舊 Socket 發送 `{ reason: '此帳號已從其他裝置登入' }` 後斷線（使用 `src/store/sockets.js` 維護 `studentId → socket` 的 Map，見 plan.md 專案結構）
-- [ ] T035 [US4] 在 `src/server.js` 中新增 Socket.IO 連線中 Session 到期推播：啟動後設定每 60 秒執行一次的定時器（`setInterval`），遍歷 `src/store/sockets.js` 中所有已連線的 `studentId → socket` 項目，對每個 socket 以 `sessionStore.get(socket.sessionId, cb)` 取得 Session 資料，若 `Date.now() > session.expiresAt` 或 Session 已消失，則向該 socket 發送 `session:expired` 事件（payload: `{ reason: '登入已過期，請重新登入' }`）後斷線（覆蓋 FR-015 在 Socket.IO 連線期間的到期通知需求）
-- [ ] T026 [US4] 建立 `src/services/teacherLogout.js`（對應組件圖「教師登出模組」）：實作 `logout(req, res)` → 呼叫 `sessionManager.destroySession(req)` 後 `res.json({ ok: true })`；不影響學生 Session（僅操作教師自身 Session）
-- [ ] T027 [US4] 在 `src/routes/teacher.js` 掛載 `POST /api/teacher/logout`（套用 `requireTeacher`，呼叫 `teacherLogout.logout`）；更新 `public/teacher/console.html` 的「登出」按鈕，`fetch POST /api/teacher/logout` 成功後重新導向 `/teacher/login`
+- [x] T024 [US4] 在 `src/server.js` 中設定 Socket.IO 連線驗證（`io.use` 中介層）：握手時驗證 Session 有效且角色=學生；無效則呼叫 `next(new Error('未授權'))`；有效則將 `studentId` 附加至 `socket.data.studentId`
+- [x] T025 [US4] 實作 Socket.IO `connection` 事件處理：連線後更新對應學生 `connectionStatus = 'waiting'`（`src/store/students.js`）；實作 `disconnect` 事件 → 更新 `connectionStatus = 'offline'`（Session 保留，不刪除）；實作 `session:kicked` 推播：在 `studentAuth.loginOrReconnect` 踢除舊 Session 前，向舊 Socket 發送 `{ reason: '此帳號已從其他裝置登入' }` 後斷線（使用 `src/store/sockets.js` 維護 `studentId → socket` 的 Map，見 plan.md 專案結構）
+- [x] T035 [US4] 在 `src/server.js` 中新增 Socket.IO 連線中 Session 到期推播：啟動後設定每 60 秒執行一次的定時器（`setInterval`），遍歷 `src/store/sockets.js` 中所有已連線的 `studentId → socket` 項目，對每個 socket 以 `sessionStore.get(socket.sessionId, cb)` 取得 Session 資料，若 `Date.now() > session.expiresAt` 或 Session 已消失，則向該 socket 發送 `session:expired` 事件（payload: `{ reason: '登入已過期，請重新登入' }`）後斷線（覆蓋 FR-015 在 Socket.IO 連線期間的到期通知需求）
+- [x] T026 [US4] 建立 `src/services/teacherLogout.js`（對應組件圖「教師登出模組」）：實作 `logout(req, res)` → 呼叫 `sessionManager.destroySession(req)` 後 `res.json({ ok: true })`；不影響學生 Session（僅操作教師自身 Session）
+- [x] T027 [US4] 在 `src/routes/teacher.js` 掛載 `POST /api/teacher/logout`（套用 `requireTeacher`，呼叫 `teacherLogout.logout`）；更新 `public/teacher/console.html` 的「登出」按鈕，`fetch POST /api/teacher/logout` 成功後重新導向 `/teacher/login`
 
 **Checkpoint（US4 完成）**：
 - `npm test` 中 teacherLogout 測試全數通過
