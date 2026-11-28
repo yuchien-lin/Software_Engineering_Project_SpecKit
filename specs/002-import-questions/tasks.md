@@ -16,9 +16,9 @@
 
 **Purpose**: 安裝依賴、建立目錄結構、設定環境變數範例
 
-- [ ] T001 安裝 `googleapis@144.0.0` 並執行 `npm audit`，確認無高風險漏洞（`package.json`）
-- [ ] T002 [P] 建立 `credentials/` 目錄並新增 `.gitkeep`，將 `credentials/` 加入 `.gitignore`
-- [ ] T003 [P] 更新 `.env.example`，新增 `GOOGLE_SERVICE_ACCOUNT_KEY_PATH` 與 `GOOGLE_DRIVE_FOLDER_ID` 兩個環境變數說明
+- [x] T001 安裝 `googleapis@144.0.0` 並執行 `npm audit`，確認無高風險漏洞（`package.json`）
+- [x] T002 [P] 建立 `credentials/` 目錄並新增 `.gitkeep`，將 `credentials/` 加入 `.gitignore`
+- [x] T003 [P] 更新 `.env.example`，新增 `GOOGLE_SERVICE_ACCOUNT_KEY_PATH` 與 `GOOGLE_DRIVE_FOLDER_ID` 兩個環境變數說明
 
 **Checkpoint**: 依賴安裝完畢，目錄結構就緒，`.env.example` 已更新
 
@@ -30,11 +30,11 @@
 
 ⚠️ **CRITICAL**: 此階段完成前不得進行任何 User Story 實作
 
-- [ ] T004 更新 `src/config.js`：新增 `GOOGLE_SERVICE_ACCOUNT_KEY_PATH` 與 `GOOGLE_DRIVE_FOLDER_ID` 的驗證；缺少任一變數則 `process.exit(1)` 並印出說明
-- [ ] T005 [P] 建立 `src/store/questions.js`：實作 Map 儲存，包含 `setWorksheet(worksheetId, questions)`、`getAll()`、`get(questionNumber)`、`updateStatus(questionNumber, newStatus)`、`clear()`、`hasOpenQuestion()` 等方法；狀態轉換規則：`CLOSED→OPEN` 合法、`OPEN→FINISHED` 合法、`FINISHED→OPEN` 拋出錯誤（含訊息「此題已結束，無法重新開放」）、`CLOSED→FINISHED` 拋出錯誤
-- [ ] T006 [P] 建立 `src/services/sheetsService.js`：以 `GOOGLE_SERVICE_ACCOUNT_KEY_PATH` 讀取服務帳戶 JSON，建立 Google Auth 客戶端；匯出 `createDriveClient()` 與 `createSheetsClient()` 兩個工廠函式；不執行實際 API 呼叫（供後續注入測試）
-- [ ] T007 [P] 建立 `test/questionsStore.test.js`：測試 `setWorksheet`、`updateStatus` 的合法與非法轉換（至少 7 個測試：`CLOSED→OPEN` 合法、`OPEN→FINISHED` 合法、`FINISHED→OPEN` 拋出錯誤、`CLOSED→FINISHED` 拋出錯誤、`hasOpenQuestion` 正確回傳、`clear` 後 store 為空、`get` 找不到時回傳 undefined）
-- [ ] T007b [P] `src/store/questions.js`：新增並匯出 `isQuestionOpen(questionNumber)` 函式（回傳 `Boolean`，題目存在且 `status === 'OPEN'` 時為 `true`，否則為 `false`）；在 `test/questionsStore.test.js` 新增對應測試（題目 OPEN 時回傳 true、CLOSED/FINISHED/不存在時回傳 false）；此函式供 003-answer-submit 子功能使用（FR-009）
+- [x] T004 更新 `src/config.js`：新增 `GOOGLE_SERVICE_ACCOUNT_KEY_PATH` 與 `GOOGLE_DRIVE_FOLDER_ID` 的驗證；缺少任一變數則 `process.exit(1)` 並印出說明
+- [x] T005 [P] 建立 `src/store/questions.js`：實作 Map 儲存，包含 `setWorksheet(worksheetId, questions)`、`getAll()`、`get(questionNumber)`、`updateStatus(questionNumber, newStatus)`、`clear()`、`hasOpenQuestion()` 等方法；狀態轉換規則：`CLOSED→OPEN` 合法、`OPEN→FINISHED` 合法、`FINISHED→OPEN` 拋出錯誤（含訊息「此題已結束，無法重新開放」）、`CLOSED→FINISHED` 拋出錯誤
+- [x] T006 [P] 建立 `src/services/sheetsService.js`：以 `GOOGLE_SERVICE_ACCOUNT_KEY_PATH` 讀取服務帳戶 JSON，建立 Google Auth 客戶端；匯出 `createDriveClient()` 與 `createSheetsClient()` 兩個工廠函式；不執行實際 API 呼叫（供後續注入測試）
+- [x] T007 [P] 建立 `test/questionsStore.test.js`：測試 `setWorksheet`、`updateStatus` 的合法與非法轉換（至少 7 個測試：`CLOSED→OPEN` 合法、`OPEN→FINISHED` 合法、`FINISHED→OPEN` 拋出錯誤、`CLOSED→FINISHED` 拋出錯誤、`hasOpenQuestion` 正確回傳、`clear` 後 store 為空、`get` 找不到時回傳 undefined）
+- [x] T007b [P] `src/store/questions.js`：新增並匯出 `isQuestionOpen(questionNumber)` 函式（回傳 `Boolean`，題目存在且 `status === 'OPEN'` 時為 `true`，否則為 `false`）；在 `test/questionsStore.test.js` 新增對應測試（題目 OPEN 時回傳 true、CLOSED/FINISHED/不存在時回傳 false）；此函式供 003-answer-submit 子功能使用（FR-009）
 
 **Checkpoint**: Store 與 Auth 客戶端建立完畢，所有 store 測試通過
 
