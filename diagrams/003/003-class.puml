@@ -33,7 +33,7 @@ enum QuestionStatus <<沿用 002>> {
 ' ── 沿用 001 ───────────────────────────────────────────
 note "studentsStore（store/students.js，沿用 001）\n  get(studentId): object | undefined\n  set(studentId, record): void\n  getAll(): Map" as StudentsStoreNote
 
-note "requireStudent（middleware/accessControl.js，沿用 001）\n  Session 無效或過期 → redirect /student/login?expired=1\n  有效 → next()" as RequireStudentNote
+note "requireStudentApi（middleware/accessControl.js，003 新增）\n  Session 無效：401 JSON { ok: false, error: '請先登入', redirect: '/student/login' }\n  Session 過期：401 JSON { ok: false, error: '登入已過期，請重新登入', redirect: '/student/login?expired=1' }\n  Session 有效 → next()" as RequireStudentApiNote
 
 note "socketsStore（store/sockets.js，沿用 001）\n  get(studentId): Socket | undefined\n  set(studentId, socket): void\n  getAll(): Map\n  del(studentId): void" as SocketsStoreNote
 
@@ -41,25 +41,26 @@ note "io（server.js Socket.IO 實例，沿用 001）\n  用於廣播題目開�
 
 ' ── 本子功能新增 ────────────────────────────────────────
 class Answer {
-  + answerId: string
   + questionNumber: string
   + studentId: string
-  + groupId: number
+  + group: number
   + content: AnswerContent
   + receivedAt: number       ' Date.now()，毫秒 Unix timestamp
+  + receivedAtHr: bigint     ' process.hrtime.bigint()，奈秒，用於精確排序
   + serialNumber: number     ' 全域唯一遞增整數
-  + adjudicatedAt: number    ' = receivedAt + 0（本子功能延遲固定為 0）
-  + result: string           ' 'RECEIVED' | 'CLOSED' | 'INVALID'
+  + adjudicatedAt: bigint    ' = receivedAtHr（本子功能延遲固定為 0）
+  + result: string           ' 'RECEIVED' | 'FINISHED' | 'INVALID'
   + invalidReason: string | null
+  + isDuplicate: boolean     ' 初始 false；QueueProcessor 判定重複時設為 true
 }
 
 class AnswerContent {
   + entries: AnswerEntry[]
-  ' 單題：一個 entry；題組：依 AnswerCell 數量
+  ' 單題：一個 entry（subLabel = ""）；題組：依 AnswerCell 數量
 }
 
 class AnswerEntry {
-  + subLabel: string   ' "" 為單題；"(1)"、"(2)" 等為題組小題
+  + subLabel: string   ' 對應 AnswerCell.subLabel；"" 為單題；"(1)"、"(2)" 等為題組小題
   + text: string       ' 不可空白，不超過 300 Unicode 字元（code point 計數）
 }
 
@@ -79,43 +80,50 @@ class AnswerStore {
   - _answers: Map<string, Answer[]>   ' key = questionNumber
   + save(answer: Answer): void
   + findFirst(questionNumber: string, studentId: string): Answer | null
-  + isDuplicate(questionNumber: string, studentId: string): boolean
-  + getAllByQuestion(questionNumber: string): Answer[]
+  + getAllByQuestion(questionNumber: string, opts?: { excludeDuplicates: boolean }): Answer[]
+  ' opts.excludeDuplicates = true 時過濾 isDuplicate === true 的筆
+  ' 後續子功能查詢所有回答時使用，確保同一學生同一題只出現一次
   + getRanking(questionNumber: string): Answer[]
-  ' 依 adjudicatedAt 升冪，相同時 serialNumber 小者優先
+  ' 依 adjudicatedAt 升冪，相同時 serialNumber 小者優先；僅回傳非重複筆
 }
 
 class SubmitAPI {
   + handleSubmit(req, res): void
   ' 步驟順序：
-  ' 1. requireStudent 驗證 Session
+  ' 1. requireStudentApi 驗證 Session
+  '    → 失敗：回覆 401 JSON { ok: false, error, redirect }，結束
   ' 2. SerialGenerator.next() 取流水號
-  ' 3. 記錄 receivedAt = Date.now()
+  ' 3. 記錄 receivedAtHr = process.hrtime.bigint()，receivedAt = Date.now()
   ' 4. questionsStore.isQuestionOpen(questionNumber)
-  '    → 已截止：回覆 { result: "CLOSED" }，結束
+  '    → 已截止：回覆 { result: "FINISHED" }，結束
   ' 5. 驗證答案格式
   '    - 每個 entry.text 不可空白
   '    - 每個 entry.text 長度 ≤ 300 Unicode 字元
   '    → 格式不符：回覆 { result: "INVALID", reason }
   '               不存入 AnswerStore，不排入 SubmitQueue，結束
-  ' 6. AnswerStore.save(answer)
+  ' 6. AnswerStore.save(answer)（包含可能的重複筆，所有有效答案均存入）
   ' 7. SubmitQueue.enqueue(answer)
-  ' 8. 回覆 { result: "RECEIVED" }
+  ' 8. 回覆 { result: "RECEIVED" }（不論是否已有同學生的先前紀錄）
 }
 
 class QueueProcessor {
+  - _processedSet: Set<string>   ' key = "studentId:questionNumber"；已計入排名的組合
   + processAll(): void
   ' 依 serialNumber 順序取出 SubmitQueue 中的 Answer
-  ' isDuplicate → 忽略重複（只留 serialNumber 最小的第一筆）
-  ' adjudicatedAt = receivedAt + 0
-  ' 更新 AnswerStore
+  ' _processedSet 中已存在 → answer.isDuplicate = true，不計入排名
+  ' _processedSet 中不存在 → 加入 _processedSet，計入排名
+  ' adjudicatedAt = receivedAtHr + 0n
   + updateProvisionalRanking(questionNumber: string): void
 }
 
 class RankingModule {
+  - _finalResults: Map<string, Answer>   ' key = questionNumber；教師關題後確定的第一名
   + getProvisionalFirst(questionNumber: string): Answer | null
-  + finalizeRanking(questionNumber: string): Answer | null
-  ' 教師停止後等 SubmitQueue 清空才呼叫 finalizeRanking
+  + finalizeRanking(questionNumber: string): void
+  ' 由教師關題路由在 processAll() 後呼叫（佇列為空時也執行）
+  ' 從 AnswerStore 取排名後將第一名存入 _finalResults
+  + getFinalFirst(questionNumber: string): Answer | null
+  ' 供後續子功能查詢最終第一名（studentId + group）
 }
 
 class QuestionStatusAPI {
@@ -130,13 +138,13 @@ class QuestionStatusSnapshot {
 class QuestionStatusItem {
   + questionNumber: string
   + questionStatus: string   ' 'CLOSED' | 'OPEN' | 'FINISHED'
-  + studentAnswerResult: string | null   ' 'RECEIVED' | 'CLOSED' | 'INVALID' | null
+  + studentAnswerResult: string | null   ' 'RECEIVED' | 'FINISHED' | 'INVALID' | null
 }
 
 ' ── 開關題路由（questions.js，沿用 002，003 需修改） ──────
 note "PATCH /api/teacher/questions/:questionNumber/open\n（questions.js，沿用 002）\n⚠ 003 需新增：updateStatus 後透過 io + socketsStore 廣播 question:open 事件" as OpenRouteNote
 
-note "PATCH /api/teacher/questions/:questionNumber/finish\n（questions.js，沿用 002）\n⚠ 003 需新增：updateStatus 後透過 io + socketsStore 廣播 question:finish 事件" as FinishRouteNote
+note "PATCH /api/teacher/questions/:questionNumber/finish\n（questions.js，沿用 002）\n⚠ 003 需新增（同步執行）：\n1. updateStatus 後廣播 question:finish 事件\n2. QueueProcessor.processAll()（排空佇列剩餘答案）\n3. RankingModule.finalizeRanking()（佇列為空也執行）" as FinishRouteNote
 
 ' ── 關係 ────────────────────────────────────────────────
 Answer *-- AnswerContent
@@ -152,11 +160,13 @@ SubmitAPI --> AnswerStore : save()（格式合法時）
 SubmitAPI --> SubmitQueue : enqueue()（格式合法時）
 
 QueueProcessor --> SubmitQueue : dequeueAll()
-QueueProcessor --> AnswerStore : isDuplicate() / save()
+QueueProcessor --> AnswerStore : answer.isDuplicate = true（重複筆）
 QueueProcessor --> RankingModule : updateProvisionalRanking()
 
+FinishRouteNote ..> QueueProcessor : processAll()
+FinishRouteNote ..> RankingModule : finalizeRanking()
+
 RankingModule --> AnswerStore : getRanking()
-RankingModule --> questionsStore : 確認 status === 'FINISHED'
 
 QuestionStatusAPI --> questionsStore : getAll()
 QuestionStatusAPI --> AnswerStore : findFirst()

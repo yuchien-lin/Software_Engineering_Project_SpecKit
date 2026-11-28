@@ -239,4 +239,4 @@
 - 題組小題數量由匯入時的資料決定，本子功能不限制小題數量。
 - 自動重送間隔固定為 3 秒，最多重送 3 次；此參數為規格固定值，不開放動態調整。
 - 壓力測試腳本為獨立工具，不影響正式生產環境資料。
-- PlantUML 圖表（依 Constitution 原則 1）需在規劃階段（/speckit-plan）生成；本 spec 階段不包含圖表。
+- PlantUML 圖表（依 Constitution 原則 1）已於本 spec 建立時（/speckit-specify 階段）生成，存放於 diagrams/003/；/speckit-plan 以這些圖表為主要藍圖進行規劃。

@@ -7,7 +7,7 @@ actor 學生 as Student
 actor 教師 as Teacher
 participant "學生等待畫面\n/ 題目選單頁" as StudentUI
 participant "作答頁" as AnswerPage
-participant "requireStudent\n(accessControl.js)" as RequireStudent
+participant "requireStudentApi\n(accessControl.js)" as RequireStudent
 participant "Socket.IO (io)\n+ socketsStore\n(server.js)" as SocketPush
 participant "QuestionStatusAPI" as QSAPI
 participant "SubmitAPI" as SubmitAPI
@@ -65,17 +65,17 @@ alt 題目仍開放且未送出
 
     == 四、伺服器收件（流水號 → isQuestionOpen → 格式驗證） ==
 
-    SubmitAPI -> RequireStudent : 驗證 Session
+    SubmitAPI -> RequireStudent : requireStudentApi 驗證 Session
     alt Session 無效或過期
-      RequireStudent --> AnswerPage : redirect /student/login?expired=1
-      AnswerPage --> Student : 導向學生登入頁（「登入已過期，請重新登入」）
+      RequireStudent --> AnswerPage : 401 JSON { ok: false, error: '...', redirect: '/student/login...' }
+      AnswerPage --> Student : 顯示錯誤訊息並導向學生登入頁
     else Session 有效
       SubmitAPI -> SG : next()（原子遞增，取全域唯一 serialNumber）
       SG --> SubmitAPI : serialNumber (number)
-      SubmitAPI -> SubmitAPI : receivedAt = Date.now()（毫秒）
+      SubmitAPI -> SubmitAPI : receivedAtHr = process.hrtime.bigint()\nreceivedAt = Date.now()（毫秒）
       SubmitAPI -> QStore : isQuestionOpen(questionNumber)
       alt 題目已截止
-        SubmitAPI --> AnswerPage : { result: "CLOSED" }
+        SubmitAPI --> AnswerPage : { result: "FINISHED" }
         AnswerPage --> Student : 顯示「已截止」
       else 題目開放中
         SubmitAPI -> SubmitAPI : 後端格式驗證\n（每個 entry.text 非空 + ≤ 300 Unicode 字元）
@@ -108,13 +108,15 @@ AnswerPage -> SubmitAPI : 重送（同 session, questionNumber, content）
 note right of SubmitAPI
   重送進入一般收件流程（同第四節）
   SerialGenerator 會取新的 serialNumber
-  去重由 QueueProcessor 負責：
-  同 studentId + questionNumber 只保留
-  serialNumber 最小（最早收到）的第一筆
+  所有有效答案（含重送）均儲存至 AnswerStore 並入佇列
+  QueueProcessor 以 _processedSet 追蹤已計入排名的
+  studentId+questionNumber 組合，只採 serialNumber
+  最小（最早收到）的第一筆計入排名；後續重複筆存入
+  AnswerStore 但不計入排名
 end note
 
 alt 仍在 3 次上限內，回覆正常
-  SubmitAPI --> AnswerPage : { result: "RECEIVED" / "CLOSED" / "INVALID" }
+  SubmitAPI --> AnswerPage : { result: "RECEIVED" / "FINISHED" / "INVALID" }
   AnswerPage --> Student : 顯示對應狀態
 else 第 3 次重送後仍無回覆
   AnswerPage --> Student : 顯示「連線中斷，請重新整理頁面」\n（輸入框答案內容保留，不清空）
@@ -124,14 +126,16 @@ end
 
 QP -> Queue : dequeueAll()（依 serialNumber 遞增）
 loop 逐筆處理
-  QP -> AStore : isDuplicate(questionNumber, studentId)
-  alt 非重複（此 studentId+questionNumber 首次出現）
-    QP -> AStore : adjudicatedAt = receivedAt + 0（延遲固定為 0）
+  QP -> QP : 檢查 _processedSet 是否含 studentId:questionNumber
+  alt 首次出現（_processedSet 中不存在）
+    QP -> QP : _processedSet.add("studentId:questionNumber")
+    QP -> AStore : adjudicatedAt = receivedAtHr + 0n（延遲固定為 0）
     QP -> Rank : updateProvisionalRanking(questionNumber)
     Rank -> AStore : getRanking(questionNumber)\n（依 adjudicatedAt 升冪，相同時 serialNumber 小者優先）
-    Rank --> QP : 暫定第一名（studentId + groupId）
-  else 重複（已存在 serialNumber 更小的紀錄）
-    QP -> AStore : 標記此筆為重複，忽略
+    Rank --> QP : 暫定第一名（studentId + group）
+  else 重複（_processedSet 中已存在）
+    QP -> AStore : answer.isDuplicate = true
+    note right of QP : 此筆已存於 AnswerStore 但不計入排名\n（同學生同題已有更早的第一筆）\n後續子功能以 getAllByQuestion({ excludeDuplicates: true })\n排除重複筆，同一學生同一題只出現一次
   end
 end
 
@@ -150,20 +154,31 @@ SocketPush --> AnswerPage : 若學生在作答頁尚未送出
 AnswerPage --> Student : 立即顯示「已截止」，鎖定輸入框與按鈕
 SocketPush --> StudentUI : 更新題目選單按鈕為「已截止」
 
-note over SubmitAPI : 教師停止後新收到的答案\nquestionsStore.isQuestionOpen() 回傳 false\n直接回覆 { result: "CLOSED" }，不入佇列
+note over SubmitAPI : 教師停止後新收到的答案\nquestionsStore.isQuestionOpen() 回傳 false\n直接回覆 { result: "FINISHED" }，不入佇列
 
-loop 等待 SubmitQueue 清空
+note over Teacher, Rank
+  關題路由（同步）：processAll → finalizeRanking
+  不論佇列是否有剩餘答案，均執行 finalizeRanking
+end note
+
+Teacher -> QP : processAll()（排空佇列中剩餘答案）
+loop 逐筆處理（若佇列非空）
   QP -> Queue : dequeueAll()
+  QP -> QP : _processedSet 去重邏輯（同第六節）
   QP -> Rank : updateProvisionalRanking(questionNumber)
 end
 
-QP -> Rank : finalizeRanking(questionNumber)
+Teacher -> Rank : finalizeRanking(questionNumber)\n（佇列為空時也執行）
 Rank -> AStore : getRanking(questionNumber)（最終排序）
-Rank --> QP : 最終第一名（studentId + groupId）
+Rank -> Rank : 將第一名存入 _finalResults（key = questionNumber）
 note right of Rank
-  第一名記錄 studentId 與 groupId
+  第一名記錄 studentId 與 group
   成績算給該組
   所有答案依 adjudicatedAt 完整保存於 AnswerStore
+  後續子功能呼叫 RankingModule.getFinalFirst(questionNumber)
+  即可查詢最終第一名，不需讀取 AnswerStore
+  查詢所有回答：getAllByQuestion({ excludeDuplicates: true })
+  確保同一學生同一題只出現一次
 end note
 
 @enduml
