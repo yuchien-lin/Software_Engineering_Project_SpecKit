@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>課堂搶答系統</title>
+  <style>
+    body { font-family: sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; background: #f0f9ff; }
+    .card { background: #fff; padding: 2.5rem 2rem; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.1); width: 320px; text-align: center; }
+    h1 { margin: 0 0 2rem; font-size: 1.6rem; color: #1e293b; }
+    .btn { display: block; width: 100%; padding: .85rem 0; margin-bottom: 1rem; border: none; border-radius: 6px; font-size: 1rem; cursor: pointer; text-decoration: none; box-sizing: border-box; }
+    .btn-student { background: #16a34a; color: #fff; }
+    .btn-student:hover { background: #15803d; }
+    .btn-teacher { background: #2563eb; color: #fff; }
+    .btn-teacher:hover { background: #1d4ed8; }
+    .btn:last-child { margin-bottom: 0; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>課堂搶答系統</h1>
+    <a class="btn btn-student" href="/student/login">學生登入</a>
+    <a class="btn btn-teacher" href="/teacher/login">教師登入</a>
+  </div>
+</body>
+</html>

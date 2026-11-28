@@ -53,6 +53,12 @@ test('GET /student/login → 200 text/html', async () => {
   assert.ok(contentType.includes('text/html'), `content-type 應含 text/html，實際：${contentType}`);
 });
 
+test('GET / → 200 text/html（首頁）', async () => {
+  const { status, contentType } = await get('/');
+  assert.strictEqual(status, 200);
+  assert.ok(contentType.includes('text/html'), `content-type 應含 text/html，實際：${contentType}`);
+});
+
 // --- 存取控制重新導向 ---
 
 test('GET /teacher/console 無 Session → 302 導向 /teacher/login', async () => {

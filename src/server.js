@@ -32,7 +32,7 @@ io.engine.use(sessionMiddleware);
 app.use(teacherRouter);
 app.use(studentRouter);
 
-// T024：Socket.IO 認證中介層（僅允許有效學生 Session 連線）
+// Socket.IO 認證中介層：握手時驗證 Session 有效且角色=學生
 io.use((socket, next) => {
   const req = socket.request;
   const s = req.session;
@@ -47,7 +47,7 @@ io.use((socket, next) => {
   return next();
 });
 
-// T025：Socket.IO 連線 / 斷線處理
+// Socket.IO 連線 / 斷線：更新學生連線狀態並維護 sockets Map
 io.on('connection', (socket) => {
   const { studentId } = socket.data;
   const student = studentsStore.get(studentId);
@@ -65,7 +65,7 @@ io.on('connection', (socket) => {
   });
 });
 
-// T035：每 60 秒掃描 Socket，踢除已過期 Session
+// 每 60 秒掃描已連線 Socket，對 Session 已過期的學生推播 session:expired 後斷線
 setInterval(() => {
   socketsStore.getAll().forEach((socket, studentId) => {
     const sid = socket.data.sessionId;

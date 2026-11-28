@@ -88,6 +88,7 @@ src/
     └── sockets.js       ← studentId → Socket 對應 Map（供踢除推播與過期偵測使用）
 
 public/
+├── index.html
 ├── teacher/
 │   ├── login.html
 │   └── console.html
@@ -96,6 +97,7 @@ public/
     └── waiting.html
 
 test/
+├── pages.test.js
 ├── teacherAuth.test.js
 ├── teacherLogout.test.js
 ├── studentAuth.test.js

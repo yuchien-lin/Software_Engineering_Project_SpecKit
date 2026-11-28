@@ -158,11 +158,23 @@
 
 **目的**：整合驗證與品質收尾
 
-- [ ] T028 [P] 執行 `npm test`，確認所有測試通過；回報測試指令與結果（依原則 5）
-- [ ] T029 [P] 執行 quickstart.md 全部 10 個手動驗證情境，逐一確認通過
-- [ ] T030 [P] 確認 `.env` 已列入 `.gitignore`；確認 Log 輸出不含 `TEACHER_PASSWORD` 或 Session ID（依原則 3）
-- [ ] T031 程式碼、文件、圖表（diagrams/001-*.puml）三方一致性確認（依原則 1、6）：（1）檢查 `src/services/` 下 6 個模組名稱與 diagrams/001-component.puml 組件名稱對應；（2）檢查 diagrams/001-class.puml 中的方法簽名（`verifyTeacher`、`loginOrReconnect`、`destroyByUserId`、`requireTeacher` 等）與實際程式碼函式名稱一致；（3）確認 diagrams/001-sequence.puml 的 Session 踢除流程（同裝置登入）與 `studentAuth.loginOrReconnect` → `destroyByUserId` → `createSession` 實際呼叫順序一致；（4）確認時序圖教師三向存取控制分支與 `requireTeacher` 實作一致
-- [ ] T032 [P] 確認所有介面文字、程式碼註解使用繁體中文（依原則 7）
+- [x] T028 [P] 執行 `npm test`，確認所有測試通過；回報測試指令與結果（依原則 5）
+- [x] T029 [P] 執行 quickstart.md 全部 10 個手動驗證情境，逐一確認通過
+- [x] T030 [P] 確認 `.env` 已列入 `.gitignore`；確認 Log 輸出不含 `TEACHER_PASSWORD` 或 Session ID（依原則 3）
+- [x] T031 程式碼、文件、圖表（diagrams/001-*.puml）三方一致性確認（依原則 1、6）：（1）檢查 `src/services/` 下 6 個模組名稱與 diagrams/001-component.puml 組件名稱對應；（2）檢查 diagrams/001-class.puml 中的方法簽名（`verifyTeacher`、`loginOrReconnect`、`destroyByUserId`、`requireTeacher` 等）與實際程式碼函式名稱一致；（3）確認 diagrams/001-sequence.puml 的 Session 踢除流程（同裝置登入）與 `studentAuth.loginOrReconnect` → `destroyByUserId` → `createSession` 實際呼叫順序一致；（4）確認時序圖教師三向存取控制分支與 `requireTeacher` 實作一致
+- [x] T032 [P] 確認所有介面文字、程式碼註解使用繁體中文（依原則 7）
+
+---
+
+## Phase 8：首頁（新增需求）
+
+**目的**：實作系統首頁，讓使用者能從 `GET /` 選擇登入入口
+
+- [x] T038 在 `specs/001-login-auth/spec.md` 功能需求新增 FR-019：`GET /` 首頁 MUST 顯示「學生登入」與「教師登入」兩個按鈕，分別導向 `/student/login` 與 `/teacher/login`；首頁不需要登入即可存取
+- [x] T039 [P] 更新 `diagrams/001-component.puml`，在前端套件中新增「系統首頁」組件（`HomePage`），並加入導向 `TeacherLoginPage` 與 `StudentLoginPage` 的關聯箭頭；重新產生 PNG（`java -jar plantuml.jar "./diagrams/*.puml"`）
+- [x] T040 [P] 更新 `specs/001-login-auth/plan.md` 專案結構，在 `public/` 加入 `index.html`；在 `test/` 加入 `pages.test.js`
+- [x] T041 建立 `public/index.html`：顯示「課堂搶答系統」標題、「學生登入」按鈕（`href="/student/login"`）、「教師登入」按鈕（`href="/teacher/login"`）；Express `express.static` 中介層自動提供此靜態檔案，無需額外路由
+- [x] T042 在 `test/pages.test.js` 新增測試：`GET /` → 200 text/html（首頁）
 
 ---
 

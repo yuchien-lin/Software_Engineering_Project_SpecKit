@@ -5,6 +5,7 @@ skinparam componentStyle rectangle
 skinparam defaultFontName "Noto Sans TC"
 
 package "前端（瀏覽器）" {
+  [系統首頁] as HomePage
   [教師登入頁面] as TeacherLoginPage
   [學生登入頁面] as StudentLoginPage
   [教師控制台] as TeacherConsole
@@ -29,6 +30,9 @@ package "資料儲存（實作方式由後端決定）" {
   [學生狀態資料] as StudentStateDB
   [Session 儲存] as SessionStore
 }
+
+HomePage --> TeacherLoginPage : 點擊「教師登入」
+HomePage --> StudentLoginPage : 點擊「學生登入」
 
 TeacherLoginPage --> InputValidator : 提交帳號密碼
 InputValidator --> TeacherAuthModule : 格式通過後轉交
