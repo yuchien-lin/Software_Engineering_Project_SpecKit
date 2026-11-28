@@ -1,0 +1,134 @@
+@startuml 001-sequence
+title 課堂搶答系統 — 登入驗證 時序圖
+
+skinparam defaultFontName "Noto Sans TC"
+
+actor 教師 as Teacher
+actor 學生 as Student
+participant "教師登入頁面" as TLP
+participant "學生登入頁面" as SLP
+participant "後端：格式驗證" as IV
+participant "後端：教師驗證" as TAuth
+participant "後端：學生驗證" as SAuth
+participant "教師控制台" as TeacherConsole
+participant "後端：存取控制" as AC
+participant "Session 管理\n（4小時到期）" as SM
+participant "後端：教師登出模組" as TLogout
+participant "學生等待畫面" as StudentWaitingScreen
+
+== 教師登入流程 ==
+
+Teacher -> TLP : 開啟教師登入頁面
+Teacher -> TLP : 輸入帳號與密碼
+TLP -> TLP : 前端驗證（欄位不可為空）
+alt 前端驗證失敗
+  TLP --> Teacher : 顯示「請填寫帳號與密碼」
+else 前端驗證通過
+  TLP -> TAuth : 傳送帳號與密碼
+  TAuth -> TAuth : 後端再次確認欄位非空
+  TAuth -> TAuth : 比對環境變數中的帳號密碼
+  alt 帳號密碼正確
+    TAuth -> SM : 建立教師 Session（到期時間 = 現在 + 4小時）
+    TAuth --> TLP : 登入成功
+    TLP --> Teacher : 導向教師控制台
+  else 帳號或密碼錯誤
+    TAuth --> TLP : 驗證失敗
+    TLP --> Teacher : 顯示「帳號或密碼錯誤」
+  end
+end
+
+== 教師控制台存取保護（含 Session 重新整理） ==
+
+Teacher -> AC : 請求控制台資源（含 Session 憑證）
+AC -> SM : 驗證 Session 有效性與角色
+alt Session 有效且角色=教師
+  AC --> Teacher : 允許存取，回到原本畫面
+else 無 Session（未登入）
+  AC --> Teacher : 導向教師登入頁
+else Session 有效但角色=學生
+  AC --> Teacher : 顯示「權限不足」，停留在原頁面
+else Session 已超過 4 小時（過期）
+  AC --> Teacher : 顯示「登入已過期，請重新登入」並導向教師登入頁
+end
+
+== 學生登入流程 ==
+
+Student -> SLP : 開啟學生登入頁面
+Student -> SLP : 輸入學號（不可空白，上限10字）與組別（正整數）
+SLP -> SLP : 前端格式驗證
+alt 學號超過 10 個字
+  SLP --> Student : 顯示「學號長度不可超過 10 個字」
+else 組別非正整數
+  SLP --> Student : 顯示「組別必須為正整數」
+else 任一欄位空白
+  SLP --> Student : 顯示對應欄位錯誤訊息
+else 前端驗證通過
+  SLP -> IV : 傳送學號與組別
+  IV -> IV : 後端再次驗證學號（不可空白，長度上限10字）與組別（正整數）
+  alt 後端格式驗證失敗
+    IV --> SLP : 格式錯誤
+    SLP --> Student : 顯示對應錯誤訊息
+  else 格式通過
+    IV -> SAuth : 轉交學號與組別
+    SAuth -> SAuth : 查詢學號是否已存在
+    alt 學號首次登入
+      SAuth -> SAuth : 建立學生紀錄（學號, 組別）
+      SAuth -> SM : 建立學生 Session（到期時間 = 現在 + 4小時）
+      SAuth --> SLP : 登入成功
+      SLP --> Student : 顯示等待畫面（學號 + 「等待老師發布題目」）
+    else 學號已存在，組別相同（重新連線）
+      SAuth -> SM : 踢除同學號所有舊 Session
+      SAuth -> SM : 建立新 Session（作答紀錄保留）
+      SAuth --> SLP : 登入成功（重新連線）
+      SLP --> Student : 顯示等待畫面（學號 + 等待訊息）
+    else 學號已存在，組別不同
+      SAuth --> SLP : 拒絕換組（附原組別）
+      SLP --> Student : 顯示「此學號已登記為第 N 組，不可換組」
+    end
+  end
+end
+
+== 學生等待畫面（重新整理維持登入） ==
+
+Student -> AC : 重新整理等待畫面（含 Session 憑證）
+AC -> SM : 驗證 Session 有效性與角色
+alt Session 有效且角色=學生
+  AC --> Student : 允許存取，回到等待畫面
+else Session 無效或過期
+  AC --> Student : 顯示「登入已過期，請重新登入」並導向學生登入頁
+end
+
+== 教師登出流程（FR-017） ==
+
+Teacher -> TeacherConsole : 點擊「登出」按鈕
+TeacherConsole -> TLogout : 執行登出
+TLogout -> SM : 使教師 Session 立即失效
+SM --> TLogout : 失效完成
+TLogout --> TeacherConsole : 登出完成
+TeacherConsole --> Teacher : 導向教師登入頁
+note right of TLogout
+  學生 Session 不受影響
+  學生等待狀態保持不變
+end note
+
+== 學生關閉分頁（FR-018） ==
+
+Student -> StudentWaitingScreen : 關閉瀏覽器分頁
+note right of Student
+  學生無登出按鈕
+  Session 保留至 4 小時到期
+  重新開啟頁面時按重新連線處理
+end note
+
+== 同學號從第二個裝置登入 ==
+
+Student -> SLP : 第二個裝置提交相同學號與相同組別
+SLP -> SAuth : 傳送學號與組別（格式已通過）
+SAuth -> SM : 踢除同學號所有舊 Session
+SAuth -> SAuth : 舊裝置的 Session 已失效
+note right of SAuth : 舊裝置下次請求時\n收到「此帳號已從其他裝置登入」
+SAuth -> SM : 建立新 Session（作答紀錄保留）
+SAuth --> SLP : 登入成功
+SLP --> Student : 顯示等待畫面
+
+@enduml
