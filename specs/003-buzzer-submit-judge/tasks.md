@@ -102,7 +102,7 @@
 
 **Independent Test**: 模擬網路逾時，確認前端每隔 3 秒重送（共 3 次），第 3 次仍失敗後顯示「連線中斷，請重新整理頁面」且輸入框內容保留（FR-013）。
 
-- [ ] T014 [US4] 在 `public/student/answer.html` 新增重送邏輯：送出後若 3 秒內未收到回覆，自動重送相同答案（同一學生、同一題）；重送間隔 3 秒，最多 3 次；第 3 次仍無回覆則顯示「連線中斷，請重新整理頁面」；保留 `<input>` 中的答案文字不清空（FR-013）；頁面重整後不自動重送，改依 `GET /api/student/questions` 狀態恢復顯示（FR-013a）
+- [x] T014 [US4] 在 `public/student/answer.html` 新增重送邏輯：送出後若 3 秒內未收到回覆，自動重送相同答案（同一學生、同一題）；重送間隔 3 秒，最多 3 次；第 3 次仍無回覆則顯示「連線中斷，請重新整理頁面」；保留 `<input>` 中的答案文字不清空（FR-013）；頁面重整後不自動重送，改依 `GET /api/student/questions` 狀態恢復顯示（FR-013a）
 
 **Checkpoint**: US4 獨立可驗證——逾時自動重送 3 次，之後顯示斷線提示且答案保留。
 
@@ -114,13 +114,13 @@
 
 **Independent Test**: `node --test test/*.test.js` 全部通過，stress.test.js 確認流水號 1–100 無重複、無遺漏（SC-002）。
 
-- [ ] T018 [P] [US6] 建立 `test/serial.test.js`：測試 `next()` 連續呼叫 100 次回傳 1–100（無跳號）；測試每個值唯一；測試 `reset()` 後 `next()` 回傳 1
-- [ ] T019 [P] [US6] 建立 `test/answerValidator.test.js`：測試空白 text 被拒絕（`trim()` 後長度 0）；測試全空白字元被拒絕；測試 300 個 Unicode code point 通過；測試 301 個 Unicode code point 被拒絕；測試中文字每個算 1（`[...'一二三'].length === 3`）；環境變數使用假值，不連接 Google 服務
-- [ ] T020 [P] [US6] 建立 `test/answersStore.test.js`：測試 `save` 後 `findFirst` 回傳第一筆；測試 `getRanking` 依 `adjudicatedAt` 升冪排序，同值時 `serialNumber` 升冪；測試 `isDuplicate = true` 的答案不出現在 `getRanking` 結果；測試 `getAllByQuestion({ excludeDuplicates: true })` 排除重複筆
-- [ ] T021 [P] [US6] 建立 `test/submitQueue.test.js`：測試 `enqueue`/`dequeueAll` FIFO 順序；測試 `processAll` 第一次出現的 `studentId:questionNumber` 組合不標記 `isDuplicate`；測試第二次相同組合標記 `answer.isDuplicate = true` 且不加入排名；測試 `adjudicatedAt === receivedAtHr + 0n`
-- [ ] T022 [P] [US6] 建立 `test/submitApi.test.js`：以 session mock（假 `studentId`、假 `group`）模擬端對端收件流程；測試題目開放中：回 `{ ok: true, result: 'RECEIVED' }`；測試題目已截止：回 `{ ok: false, result: 'FINISHED' }`；測試格式錯誤（空白、超 300 字）：回 `{ ok: false, result: 'INVALID', reason }`；測試 Session 過期：回 401 JSON；環境變數使用假值
-- [ ] T023 [P] [US6] 建立 `test/stress.test.js`：程序內模擬 100 位學生在 3 秒內各送出 ~290 個 Unicode 字元的答案；驗證流水號 1–100 全部存在（無遺漏）、無重複、依遞增排列（SC-002）；環境變數使用假值，不連接 Google 服務（FR-026）
-- [ ] T026 [P] [US6] 建立 `test/rankingModule.test.js`：測試 `updateProvisionalRanking(questionNumber)` 在每次加入非重複筆後更新暫定第一名；測試 `getProvisionalFirst()` 在 `updateProvisionalRanking()` 後回傳正確結果；測試 `finalizeRanking(questionNumber)` 後 `getFinalFirst(questionNumber)` 回傳正確 `studentId` 與 `group`；測試佇列為空（無任何答案）時 `finalizeRanking()` 不拋出例外且 `getFinalFirst()` 回傳 `null`；環境變數使用假值
+- [x] T018 [P] [US6] 建立 `test/serial.test.js`：測試 `next()` 連續呼叫 100 次回傳 1–100（無跳號）；測試每個值唯一；測試 `reset()` 後 `next()` 回傳 1
+- [x] T019 [P] [US6] 建立 `test/answerValidator.test.js`：測試空白 text 被拒絕（`trim()` 後長度 0）；測試全空白字元被拒絕；測試 300 個 Unicode code point 通過；測試 301 個 Unicode code point 被拒絕；測試中文字每個算 1（`[...'一二三'].length === 3`）；環境變數使用假值，不連接 Google 服務
+- [x] T020 [P] [US6] 建立 `test/answersStore.test.js`：測試 `save` 後 `findFirst` 回傳第一筆；測試 `getRanking` 依 `adjudicatedAt` 升冪排序，同值時 `serialNumber` 升冪；測試 `isDuplicate = true` 的答案不出現在 `getRanking` 結果；測試 `getAllByQuestion({ excludeDuplicates: true })` 排除重複筆
+- [x] T021 [P] [US6] 建立 `test/submitQueue.test.js`：測試 `enqueue`/`dequeueAll` FIFO 順序；測試 `processAll` 第一次出現的 `studentId:questionNumber` 組合不標記 `isDuplicate`；測試第二次相同組合標記 `answer.isDuplicate = true` 且不加入排名；測試 `adjudicatedAt === receivedAtHr + 0n`
+- [x] T022 [P] [US6] 建立 `test/submitApi.test.js`：以 session mock（假 `studentId`、假 `group`）模擬端對端收件流程；測試題目開放中：回 `{ ok: true, result: 'RECEIVED' }`；測試題目已截止：回 `{ ok: false, result: 'FINISHED' }`；測試格式錯誤（空白、超 300 字）：回 `{ ok: false, result: 'INVALID', reason }`；測試 Session 過期：回 401 JSON；環境變數使用假值
+- [x] T023 [P] [US6] 建立 `test/stress.test.js`：程序內模擬 100 位學生在 3 秒內各送出 ~290 個 Unicode 字元的答案；驗證流水號 1–100 全部存在（無遺漏）、無重複、依遞增排列（SC-002）；環境變數使用假值，不連接 Google 服務（FR-026）
+- [x] T026 [P] [US6] 建立 `test/rankingModule.test.js`：測試 `updateProvisionalRanking(questionNumber)` 在每次加入非重複筆後更新暫定第一名；測試 `getProvisionalFirst()` 在 `updateProvisionalRanking()` 後回傳正確結果；測試 `finalizeRanking(questionNumber)` 後 `getFinalFirst(questionNumber)` 回傳正確 `studentId` 與 `group`；測試佇列為空（無任何答案）時 `finalizeRanking()` 不拋出例外且 `getFinalFirst()` 回傳 `null`；環境變數使用假值
 
 **Checkpoint**: US6 完整可驗證——所有測試 PASS，壓力測試流水號驗證通過。
 
@@ -142,6 +142,14 @@
 
 - [x] T028 在 `src/routes/student.js` 新增頁面路由：`GET /student/questions` 套用 `requireStudent` 後回傳 `public/student/questions.html`；`GET /student/answer` 套用 `requireStudent` 後回傳 `public/student/answer.html`（answer.html 由 Phase 5 T013 建立，路由先行加入）；同步建立最簡 `public/student/answer.html` 佔位檔供路由測試使用，T013 實作時會取代此檔
 - [x] T029 在 `test/pages.test.js` 補測試：`GET /student/questions` 無 Session → 302 導向 `/student/login`；`GET /student/questions` 有學生 Session → 200 text/html；`GET /student/answer` 無 Session → 302 導向 `/student/login`；`GET /student/answer` 有學生 Session → 200 text/html
+
+---
+
+## 修正：人工驗證補充整合測試
+
+**原因**: 人工驗證無法直接看到第一名畫面（屬於 004），需以自動化整合測試驗證排名判定邏輯。
+
+- [x] T030 [US6] 建立 `test/rankingIntegration.test.js`：(a) 三位學生依序送出、關題後 `getFinalFirst` 為最先送出者的 studentId 與 group；(b) 同一學生送出兩次只採第一筆（isDuplicate 去重）；(c) 同組兩位學生各自送出、第一名的 group 正確；(d) 關題時佇列已空仍能確定第一名（不拋出例外且 getFinalFirst 有值）
 
 ---
 

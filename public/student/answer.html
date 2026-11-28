@@ -62,6 +62,46 @@
       document.getElementById('submit-btn').addEventListener('click', handleSubmit);
     }
 
+    function sendWithRetry(entries, retryCount) {
+      const TIMEOUT_MS = 3000;
+      const MAX_RETRIES = 3;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+
+      fetch('/api/student/answers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ questionNumber, content: { entries } }),
+        signal: controller.signal,
+      })
+        .then((r) => {
+          clearTimeout(timer);
+          return r.json();
+        })
+        .then((data) => {
+          submitted = true;
+          if (data.result === 'RECEIVED') {
+            showStatus('已送出', 'status-received');
+          } else if (data.result === 'FINISHED') {
+            showStatus('已截止', 'status-finished');
+          } else if (data.result === 'INVALID') {
+            showStatus(`未計入：${data.reason || '格式錯誤'}`, 'status-invalid');
+          } else if (!data.ok && data.redirect) {
+            location.href = data.redirect;
+          }
+        })
+        .catch(() => {
+          clearTimeout(timer);
+          if (retryCount < MAX_RETRIES) {
+            showStatus(`傳送中…（第 ${retryCount + 1} 次重試）`, 'status-sending');
+            setTimeout(() => sendWithRetry(entries, retryCount + 1), TIMEOUT_MS);
+          } else {
+            showStatus('連線中斷，請重新整理頁面', 'status-invalid');
+          }
+        });
+    }
+
     function handleSubmit() {
       const inputs = formArea.querySelectorAll('input[type="text"]');
       const errEl = document.getElementById('err-msg');
@@ -83,28 +123,7 @@
 
       lockAll();
       showStatus('傳送中…', 'status-sending');
-
-      fetch('/api/student/answers', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ questionNumber, content: { entries } }),
-      })
-        .then((r) => r.json())
-        .then((data) => {
-          submitted = true;
-          if (data.result === 'RECEIVED') {
-            showStatus('已送出', 'status-received');
-          } else if (data.result === 'FINISHED') {
-            showStatus('已截止', 'status-finished');
-          } else if (data.result === 'INVALID') {
-            showStatus(`未計入：${data.reason || '格式錯誤'}`, 'status-invalid');
-          } else if (!data.ok && data.redirect) {
-            location.href = data.redirect;
-          }
-        })
-        .catch(() => {
-          showStatus('傳送失敗，請重新整理頁面', 'status-invalid');
-        });
+      sendWithRetry(entries, 0);
     }
 
     // 頁面載入時查詢題目狀態（FR-013a 三情境）
