@@ -1,0 +1,87 @@
+@startuml 002-sequence
+title 匯入題目與題目開關 — 時序圖
+
+actor 教師 as Teacher
+participant "題目管理頁面" as UI
+participant "題目管理 API\n(後端)" as API
+participant "權限驗證\n中介層" as Auth
+participant "學習單解析服務" as Parser
+participant "雲端試算表\n存取服務" as GSheets
+participant "應用程式資料\n（儲存方式待定）" as DB
+
+== 從資料夾選取學習單並匯入 ==
+
+Teacher -> UI : 進入題目管理頁面
+UI -> API : 取得學習單清單（帶身分憑證）
+API -> Auth : 驗證教師角色
+Auth --> API : 通過
+API -> API : 讀取環境變數（雲端資料夾位置）
+API -> GSheets : 列出資料夾中的學習單
+GSheets --> API : 學習單清單
+API --> UI : 學習單清單
+UI --> Teacher : 顯示學習單清單
+
+Teacher -> UI : 點選某份學習單
+UI -> API : 匯入學習單（以選取的學習單識別碼）
+API -> Auth : 驗證教師角色
+Auth --> API : 通過
+API -> DB : 查詢是否有題目狀態為開放中
+DB --> API : 無開放中題目
+API -> Parser : 解析學習單
+Parser -> GSheets : 取得試算表內容
+GSheets --> Parser : 儲存格資料
+Parser -> Parser : 動態偵測「題號」欄\n計算不重複題號（題組算一題）\n記錄每題的作答格位置
+Parser --> API : 題目列表（含作答格位置）
+API -> DB : 儲存題目與作答格（狀態：尚未開放）
+API --> UI : 題目列表（含狀態）
+UI --> Teacher : 顯示題目列表
+
+== 貼上學習單連結匯入 ==
+
+Teacher -> UI : 貼上學習單連結並觸發匯入
+UI -> API : 匯入學習單（以貼上的連結）
+API -> Auth : 驗證教師角色
+Auth --> API : 通過
+API -> DB : 查詢是否有題目狀態為開放中
+DB --> API : 無開放中題目
+API -> Parser : 解析學習單（以連結取得識別碼）
+Parser -> GSheets : 取得試算表內容
+GSheets --> Parser : 儲存格資料
+Parser -> Parser : 動態偵測「題號」欄\n計算不重複題號（題組算一題）\n記錄每題的作答格位置
+Parser --> API : 題目列表（含作答格位置）
+API -> DB : 儲存題目與作答格（狀態：尚未開放）
+API --> UI : 題目列表（含狀態）
+UI --> Teacher : 顯示題目列表
+
+== 開啟個別題目 ==
+
+Teacher -> UI : 點選某題「開始」
+UI -> API : 開放題目
+API -> Auth : 驗證教師角色
+Auth --> API : 通過
+API -> DB : 更新題目狀態 → 開放中
+API --> UI : 更新後狀態
+UI --> Teacher : 題目狀態變為「開放中」
+
+== 結束個別題目 ==
+
+Teacher -> UI : 點選該題「停止」
+UI -> API : 結束題目
+API -> Auth : 驗證教師角色
+Auth --> API : 通過
+API -> DB : 更新題目狀態 → 已結束
+API --> UI : 更新後狀態
+UI --> Teacher : 題目狀態變為「已結束」，開始按鈕不可用
+
+== 重新匯入防護 ==
+
+Teacher -> UI : 嘗試重新匯入（有題目開放中）
+UI -> API : 匯入學習單
+API -> Auth : 驗證教師角色
+Auth --> API : 通過
+API -> DB : 查詢是否有題目狀態為開放中
+DB --> API : 存在開放中題目
+API --> UI : 拒絕，回傳錯誤訊息
+UI --> Teacher : 顯示「有題目正在開放中，請先停止所有開放中的題目後再重新匯入」
+
+@enduml

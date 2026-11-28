@@ -1,0 +1,57 @@
+@startuml 002-class
+title 匯入題目與題目開關 — 類別圖
+
+skinparam classAttributeIconSize 0
+
+class EnvironmentConfig {
+  + folderLocation: String
+  + serviceCredential: String
+  + 讀取環境變數()
+  ' 無設定頁面，唯讀
+}
+
+class Worksheet {
+  + spreadsheetId: String
+  + name: String
+}
+
+class Question {
+  + id: String
+  + questionNumber: String
+  + status: QuestionStatus
+  + answerCells: AnswerCell[]
+  + 開放()
+  + 結束()
+}
+
+class AnswerCell {
+  + rowIndex: Integer
+  + columnIndex: Integer
+  + subLabel: String   ' 單題為空，題組為 "(1)"、"(2)" 等
+}
+
+enum QuestionStatus {
+  CLOSED    ' 尚未開放
+  OPEN      ' 開放中
+  FINISHED  ' 已結束（終態，不可重新開放）
+}
+
+class WorksheetParser {
+  + 解析題目列表(spreadsheetId: String): Question[]
+  - 找題號欄(headers: String[]): Integer
+  - 計算不重複題號(rows: Row[]): String[]
+}
+
+class SheetsAccessService {
+  + 列出學習單(folderIdOrUrl: String): Worksheet[]
+  + 取得試算表內容(spreadsheetId: String): Row[][]
+}
+
+Question "1..*" --o "1" Worksheet : 來自
+Question --> QuestionStatus
+Question "1" *-- "1..*" AnswerCell : 擁有
+WorksheetParser --> SheetsAccessService : 使用
+WorksheetParser ..> Question : 建立（含 AnswerCell）
+EnvironmentConfig --> SheetsAccessService : 提供資料夾位置與憑證
+
+@enduml
