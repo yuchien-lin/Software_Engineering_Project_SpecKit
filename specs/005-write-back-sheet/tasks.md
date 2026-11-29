@@ -63,7 +63,7 @@
 
 > 此 Story 的邏輯已在 T006 的路由中實作（`getPublished()` 為空 → 400）。本 Phase 只需補充測試。
 
-- [ ] T010 [US3] 在 `test/writeBack.test.js` 新增測試：有已匯入學習單、無已公布題目時 → 400 `{ok:false,error:"沒有可寫回的題目"}`
+- [x] T010 [US3] 在 `test/writeBack.test.js` 新增測試：有已匯入學習單、無已公布題目時 → 400 `{ok:false,error:"沒有可寫回的題目"}`
 
 **Checkpoint**: US3 通過，「無題目提示」行為驗證完成。
 
@@ -75,8 +75,8 @@
 
 **Independent Test**: `node --test test/writeBack.test.js`，驗證各 Google 錯誤碼對應的 502 訊息。
 
-- [ ] T011 [US4] 在 `src/routes/writeBack.js` 的 catch 區塊實作錯誤對應：依 `err.status ?? err.code` 判斷 → 403 `"沒有編輯權限"`、404 `"找不到學習單"`、429 `"寫入請求過於頻繁，請稍後再試"`、其他 4xx `"寫入失敗，請稍後再試"`、無 status code `"無法連線至雲端服務，請稍後再試"`；一律回 502（403 狀態碼保留給 requireTeacher，本路由不回 403）
-- [ ] T012 [P] [US4] 在 `test/writeBack.test.js` 新增測試：Google 403 → 502 `"沒有編輯權限"`；Google 404 → 502 `"找不到學習單"`；Google 429 → 502 `"寫入請求過於頻繁，請稍後再試"`；其他 4xx → 502 `"寫入失敗，請稍後再試"`；無 status code（重試耗盡）→ 502 `"無法連線至雲端服務，請稍後再試"`
+- [x] T011 [US4] 在 `src/routes/writeBack.js` 的 catch 區塊實作錯誤對應：依 `err.status ?? err.code` 判斷 → 403 `"沒有編輯權限"`、404 `"找不到學習單"`、429 `"寫入請求過於頻繁，請稍後再試"`、其他 4xx `"寫入失敗，請稍後再試"`、無 status code `"無法連線至雲端服務，請稍後再試"`；一律回 502（403 狀態碼保留給 requireTeacher，本路由不回 403）
+- [x] T012 [P] [US4] 在 `test/writeBack.test.js` 新增測試：Google 403 → 502 `"沒有編輯權限"`；Google 404 → 502 `"找不到學習單"`；Google 429 → 502 `"寫入請求過於頻繁，請稍後再試"`；其他 4xx → 502 `"寫入失敗，請稍後再試"`；無 status code（重試耗盡）→ 502 `"無法連線至雲端服務，請稍後再試"`
 
 **Checkpoint**: US4 通過，所有 Google 錯誤均回傳正確 502 訊息。
 
@@ -88,8 +88,8 @@
 
 **Independent Test**: `node --test test/writeBack.test.js`，驗證循序排隊（兩次都成功）與 WriteBackQueue 單元測試。
 
-- [ ] T013 [US2] 在 `test/writeBack.test.js` 新增 WriteBackQueue 單元測試：單一任務立即執行；第一個任務執行中 enqueue 第二個任務 → 等待完成後才執行；第一個任務失敗 → 第二個任務仍執行；`isWriting()` 在執行中為 true；`reset()` 後 `isWriting()` 為 false
-- [ ] T014 [P] [US2] 在 `test/writeBack.test.js` 新增並發整合測試：同時發送兩次 `POST /api/teacher/write-back`，兩個請求最終都回 200（循序執行，不回 409）
+- [x] T013 [US2] 在 `test/writeBack.test.js` 新增 WriteBackQueue 單元測試：單一任務立即執行；第一個任務執行中 enqueue 第二個任務 → 等待完成後才執行；第一個任務失敗 → 第二個任務仍執行；`isWriting()` 在執行中為 true；`reset()` 後 `isWriting()` 為 false
+- [x] T014 [P] [US2] 在 `test/writeBack.test.js` 新增並發整合測試：同時發送兩次 `POST /api/teacher/write-back`，兩個請求最終都回 200（循序執行，不回 409）
 
 **Checkpoint**: US2 通過，冪等性與排隊行為驗證完成。
 
@@ -122,7 +122,7 @@
 
 > 此 Story 的邏輯由既有匯入路由的 `questionsStore.setWorksheet(spreadsheetId, questions)` 自動保證（`getWorksheetId()` 永遠回傳最後一次匯入的 ID）。本 Phase 只需測試驗證。
 
-- [ ] T020 [US5] 在 `test/writeBack.test.js` 新增測試：先匯入 ws1，再匯入 ws2，呼叫 `POST /api/teacher/write-back`，確認傳給 batchUpdate 的 `spreadsheetId` 為 ws2
+- [x] T020 [US5] 在 `test/writeBack.test.js` 新增測試：先匯入 ws1，再匯入 ws2，呼叫 `POST /api/teacher/write-back`，確認傳給 batchUpdate 的 `spreadsheetId` 為 ws2
 
 **Checkpoint**: US5 通過，重新匯入後寫回對象正確切換。
 
@@ -132,11 +132,11 @@
 
 **Purpose**: 整體驗收與品質確認
 
-- [ ] T021 執行 `npm test`，先確認既有測試數為 158；實作完成後回報「既有 158 + 新增 N = 總數」全部通過，列出指令與實際數量
-- [ ] T022 [P] 對照 diagrams/005/ 三張圖（component、class、sequence）與實作，確認類別名稱、方法名稱、路由名稱完全一致（Constitution 原則 1 & 6）
-- [ ] T023 [P] 確認所有介面文字（按鈕、狀態訊息、錯誤訊息）使用繁體中文（Constitution 原則 7）
+- [x] T021 執行 `npm test`，先確認既有測試數為 158；實作完成後回報「既有 158 + 新增 N = 總數」全部通過，列出指令與實際數量
+- [x] T022 [P] 對照 diagrams/005/ 三張圖（component、class、sequence）與實作，確認類別名稱、方法名稱、路由名稱完全一致（Constitution 原則 1 & 6）
+- [x] T023 [P] 確認所有介面文字（按鈕、狀態訊息、錯誤訊息）使用繁體中文（Constitution 原則 7）
 - [ ] T024 [P] 依 `specs/005-write-back-sheet/quickstart.md` 人工驗證步驟執行端對端驗收（佔位符模式與表頭模式各一次）
-- [ ] T029 建立 `specs/005-write-back-sheet/verification.md`，記錄：自動測試結果（指令與通過數量）；人工測試步驟與結果（照 quickstart.md 測試一佔位符、測試二表頭回歸，以及以下兩項，結果欄均留空由使用者實測後填寫，不可自行填寫通過）：(a) 寫回進行中學生端仍可正常操作（送出答案不受影響）；(b) 從按下「寫回 Google Sheet」到出現「完成」訊息的秒數（10 題以內應在 10 秒內）；發現的問題與修正；已知限制（佔位符被答案取代後再匯入題數變少；表頭定位的六項限制）
+- [x] T029 建立 `specs/005-write-back-sheet/verification.md`，記錄：自動測試結果（指令與通過數量）；人工測試步驟與結果（照 quickstart.md 測試一佔位符、測試二表頭回歸，以及以下兩項，結果欄均留空由使用者實測後填寫，不可自行填寫通過）：(a) 寫回進行中學生端仍可正常操作（送出答案不受影響）；(b) 從按下「寫回 Google Sheet」到出現「完成」訊息的秒數（10 題以內應在 10 秒內）；發現的問題與修正；已知限制（佔位符被答案取代後再匯入題數變少；表頭定位的六項限制）
 
 ---
 

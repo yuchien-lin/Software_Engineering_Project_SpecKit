@@ -32,5 +32,5 @@
 ## Notes
 
 所有項目均通過驗證。規格已明確列出非目標（Non-Goals），邊界清楚。
-Constitution 原則 1（PlantUML 圖表）已產生 .puml 檔案；PNG 產生因 Java 版本限制（需 Java 11+，當前為 Java 8）暫時跳過，與既有子功能相同。
+Constitution 原則 1（PlantUML 圖表）已產生 .puml 檔案；三張圖的 PNG 已使用 Java 25 執行 plantuml.jar 產生，存於 diagrams/005/。
 Clarify 後新增 FR-021（端點身份驗證）、批次原子性（FR-005 更新）、狀態持久性（FR-013 更新）、最大重試次數（FR-011 更新）、速率限制分類，checklist 全數維持通過。
