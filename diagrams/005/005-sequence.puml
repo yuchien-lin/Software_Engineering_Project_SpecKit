@@ -29,13 +29,10 @@ WBRoute -> QStore : getWorksheetId()
 QStore --> WBRoute : spreadsheetId（非空）
 WBRoute -> Queue : enqueue(task)
 note right of Queue : 佇列為空，立即輪到本次任務
-Queue --> WBRoute : [可繼續執行]
+Queue --> WBRoute : [可繼續執行，進入 task]
 WBRoute -> Phase : getPublished()
 Phase --> WBRoute : ["Q1", "Q2", "Q3"]
-WBRoute -> SheetSvc : createSheetsWriteClient(keyPath)
-SheetSvc --> WBRoute : sheetsWriteClient（spreadsheets 讀寫 scope）
-
-WBRoute -> WBSvc : buildPayload(publishedQns=["Q1","Q2","Q3"])\n+ execute(spreadsheetId, entries, sheetsWriteClient)
+WBRoute -> WBSvc : buildPayload(publishedQns=["Q1","Q2","Q3"])
 
 loop 每一已公布題目
   WBSvc -> Rank : getFinalFirst(qn)
@@ -47,26 +44,35 @@ loop 每一已公布題目
     題組範例（Q2 有 (1)(2) 兩小題）：
     entries[0] = {subLabel:"(1)", text:"答案甲"}
     entries[1] = {subLabel:"(2)", text:"答案乙"}
-    answerCells[0] = {row:5, col:3, subLabel:"(1)"} → range:"D6"
-    answerCells[1] = {row:6, col:3, subLabel:"(2)"} → range:"D7"
-    range 不加工作表名稱（預設第一個工作表，
-    與 worksheetParser range:'A:Z' 一致）
+    answerCells[0] = {row:5, col:3, subLabel:"(1)"} → range:"D6"，寫入「【學號_組別】：答案甲」
+    answerCells[1] = {row:6, col:3, subLabel:"(2)"} → range:"D7"，寫入「答案乙」
+    組別為空時第一格寫入「【學號】：答案甲」
+    range 不加工作表名稱（預設第一個工作表）
     依 subLabel 對應後產生 2 筆 CellWriteEntry
   end note
 
   WBSvc -> WBSvc : toCellNotation(rowIndex, columnIndex)\n組裝 CellWriteEntry
 end
 
-WBSvc -> SheetSvc : withRetry(() => sheetsWriteClient\n  .spreadsheets.values.batchUpdate(...))
-SheetSvc -> GSheets : batchUpdate（所有 CellWriteEntry 一次送出，\n原子性，valueInputOption: RAW）
-GSheets --> SheetSvc : 200 OK
-SheetSvc --> WBSvc : 成功
-WBSvc --> WBRoute : writtenCount = N
+WBSvc --> WBRoute : { entries, writtenCount }
 
-note over WBRoute : finally：無論成功或失敗都執行
-WBRoute -> Queue : [任務完成，通知佇列換下一個] [finally]
-WBRoute --> Console : 200 {ok:true, writtenCount:N}
-Console -> Console : 顯示「完成，已寫入 N 題」（持續顯示直到下次操作）
+alt entries 為空（所有已公布題目均無第一名）
+  WBRoute -> Queue : [任務完成，通知佇列換下一個] [finally]
+  WBRoute --> Console : 200 {ok:true, writtenCount:0}
+else entries 非空
+  WBRoute -> SheetSvc : createSheetsWriteClient(keyPath)
+  SheetSvc --> WBRoute : sheetsWriteClient（spreadsheets 讀寫 scope）
+  WBRoute -> WBSvc : execute(spreadsheetId, entries, sheetsWriteClient)
+  WBSvc -> SheetSvc : withRetry(() => sheetsWriteClient\n  .spreadsheets.values.batchUpdate(...))
+  SheetSvc -> GSheets : batchUpdate（所有 CellWriteEntry 一次送出，\nvalueInputOption: RAW）
+  GSheets --> SheetSvc : 200 OK
+  SheetSvc --> WBSvc : 成功
+  WBSvc --> WBRoute : 完成
+  note over WBRoute : finally：無論成功或失敗都執行
+  WBRoute -> Queue : [任務完成，通知佇列換下一個] [finally]
+  WBRoute --> Console : 200 {ok:true, writtenCount:N}
+  Console -> Console : 顯示「完成，已寫入 N 題」（持續顯示直到下次操作）
+end
 
 == 第二段：前置檢查（尚未匯入 / 無已公布題目） ==
 
@@ -215,10 +221,12 @@ end note
 
 WBRoute -> Phase : getPublished()
 Phase --> WBRoute : ["Q1", ...]
+WBRoute -> WBSvc : buildPayload(publishedQns)
+WBSvc --> WBRoute : { entries, writtenCount }
 WBRoute -> SheetSvc : createSheetsWriteClient(keyPath)
 SheetSvc --> WBRoute : sheetsWriteClient
-WBRoute -> WBSvc : buildPayload + execute(spreadsheetId, entries, sheetsWriteClient)
-WBSvc --> WBRoute : writtenCount = M
+WBRoute -> WBSvc : execute(spreadsheetId, entries, sheetsWriteClient)
+WBSvc --> WBRoute : 完成
 WBRoute -> Queue : [任務完成，通知佇列換下一個] [finally]
 WBRoute --> Console : 200 {ok:true, writtenCount:M}
 
@@ -245,10 +253,10 @@ alt 找到佔位符
 
   alt 格式錯誤：同一個佔位符出現兩次
     WParser --> QRoute : throw Error\n「學習單格式錯誤：佔位符 [q1] 重複出現」
-    QRoute --> Console : 匯入失敗（現有錯誤處理）
+    QRoute --> Console : 422 {ok:false, error: 解析錯誤訊息}
   else 格式錯誤：同一題同時有 q1 與 q1-1
     WParser --> QRoute : throw Error\n「學習單格式錯誤：第 N 題同時有單題（qN）\n與小題（qN-1）佔位符」
-    QRoute --> Console : 匯入失敗（現有錯誤處理）
+    QRoute --> Console : 422 {ok:false, error: 解析錯誤訊息}
   else 佔位符格式正確
     WParser --> QRoute : questions（依題號數字排序）
     QRoute --> Console : 匯入成功

@@ -64,7 +64,7 @@ class "WriteBackQueue <<new>>" <<module>> {
 
 class "writeBackService <<new>>" <<module>> {
   --
-  buildPayload(publishedQns) : CellWriteEntry[] <<new>>
+  buildPayload(publishedQns) : { entries: CellWriteEntry[], writtenCount: number } <<new>>
   execute(spreadsheetId, entries, sheetsWriteClient) <<new>>
   toCellNotation(rowIndex, columnIndex) : string <<new>>
 }
@@ -73,6 +73,9 @@ note bottom of "writeBackService <<new>>"
   range 格式：不加工作表名稱
   （例如 "D6"，與 worksheetParser
   range:'A:Z' 一致，預設第一個工作表）
+  寫入格式：answerCells[0] 對應的第一個作答格
+  寫入「【學號_組別】：答案」（組別為空時「【學號】：答案」）；
+  其餘小題作答格只寫答案文字
 end note
 
 class "WriteBackRoute <<new>>" <<module>> {
