@@ -80,7 +80,7 @@ router.get('/api/student/questions', requireStudentApi, (req, res) => {
       studentStatus: answer ? 'SUBMITTED' : 'NOT_ANSWERED',
     };
   });
-  const responseData = { ok: true, questions: result };
+  const responseData = { ok: true, round: activityPhase.getRound(), questions: result };
   const publishedQns = activityPhase.getPublished();
   if (publishedQns.length > 0) {
     responseData.publishedResults = publishedQns.map(qn => {

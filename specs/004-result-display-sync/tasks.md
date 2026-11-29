@@ -72,14 +72,14 @@
 
 ### Tests for User Story 2
 
-- [ ] T034 [P] [US2] 在 `test/questionAnswersApi.test.js` 實作測試：題號不存在回 404；重複送出不出現在列表（`excludeDuplicates: true`）；沒有判定時間的回答不列出；OPEN 時 `firstConfirmed` 為 `false`，FINISHED 時為 `true` 且 `first` 來自 `getFinalFirst`
+- [x] T034 [P] [US2] 在 `test/questionAnswersApi.test.js` 實作測試：題號不存在回 404；重複送出不出現在列表（`excludeDuplicates: true`）；沒有判定時間的回答不列出；OPEN 時 `firstConfirmed` 為 `false`，FINISHED 時為 `true` 且 `first` 來自 `getFinalFirst`
 
 ### Implementation for User Story 2
 
-- [ ] T012 [US2] 在 `src/routes/questions.js` 新增 `GET /api/teacher/questions/:questionNumber/answers`：套用 `requireTeacher`；`qn` 不存在→404；使用 `getAllByQuestion(qn, { excludeDuplicates: true })` 並只列出 `adjudicatedAt !== null` 的回答；`adjudicatedAtMs = Number(adjudicatedAt / 1_000_000n)`；OPEN 時用 `rankingModule.getProvisionalFirst`（`firstConfirmed: false`），FINISHED 時用 `rankingModule.getFinalFirst`（`firstConfirmed: true`）；若題目 OPEN 則呼叫 `answersBatchService.start(qn, io)`；回傳格式依 `contracts/http-routes.md`
-- [ ] T013 [US2] 實作 `src/services/answersBatchService.js`：`start(qn, io)` — 若計時器已存在則跳過；建立 `setInterval` 300 ms（300 ms 為 spec FR-009 規定 0.2～0.5 秒範圍內的選定值）；每次觸發比較「已有判定時間的回答筆數（`adjudicatedAt !== null` 的筆數）」與 `lastAdjudicatedCount`，有新增才推送 `io.to('teacher:room').emit('answers:batch', payload)`，payload 格式依 `contracts/socketio-events.md`；`timer.unref()`；`stop(qn)` 清除計時器；`stopAll()` 清除所有計時器
-- [ ] T014 [US2] 修改 `src/routes/questions.js` 中 `PATCH /:questionNumber/finish` 路由：在現有 `updateStatus → io.emit('question:finish') → submitQueue.processAll() → finalizeRanking(qn)` 序列完成後，新增 `answersBatchService.stop(qn)` 呼叫
-- [ ] T015 [US2] 實作 `public/teacher/question.html`：頁面載入時從 URL 解析題號，呼叫 `GET /api/teacher/questions/:qn/answers` 取得初始資料；渲染回答列表（rank、studentId、group、entries、adjudicatedAtMs）及 first/firstConfirmed 標示；監聽 `answers:batch`（題號相符）→ 更新列表；監聽 `question:finish`（題號相符）→ 重新呼叫 GET API 取得 `firstConfirmed: true` 並更新「第一名」標示；介面文字使用繁體中文；API 回 403 且訊息含「過期」時，比照 `public/teacher/console.html` 的 `redirectIfExpired` 導向 `/teacher/login?expired=1`；時序說明：PATCH .../finish 與結算的 updateStatus → io.emit('question:finish') → submitQueue.processAll() → finalizeRanking(qn) 在同一次同步執行中完成（processAll 為同步函式），教師頁收到 question:finish 後發出的 GET 請求一定在 finalizeRanking 完成之後處理，不需要延遲
+- [x] T012 [US2] 在 `src/routes/questions.js` 新增 `GET /api/teacher/questions/:questionNumber/answers`：套用 `requireTeacher`；`qn` 不存在→404；使用 `getAllByQuestion(qn, { excludeDuplicates: true })` 並只列出 `adjudicatedAt !== null` 的回答；`adjudicatedAtMs = Number(adjudicatedAt / 1_000_000n)`；OPEN 時用 `rankingModule.getProvisionalFirst`（`firstConfirmed: false`），FINISHED 時用 `rankingModule.getFinalFirst`（`firstConfirmed: true`）；若題目 OPEN 則呼叫 `answersBatchService.start(qn, io)`；回傳格式依 `contracts/http-routes.md`
+- [x] T013 [US2] 實作 `src/services/answersBatchService.js`：`start(qn, io)` — 若計時器已存在則跳過；建立 `setInterval` 300 ms（300 ms 為 spec FR-009 規定 0.2～0.5 秒範圍內的選定值）；每次觸發比較「已有判定時間的回答筆數（`adjudicatedAt !== null` 的筆數）」與 `lastAdjudicatedCount`，有新增才推送 `io.to('teacher:room').emit('answers:batch', payload)`，payload 格式依 `contracts/socketio-events.md`；`timer.unref()`；`stop(qn)` 清除計時器；`stopAll()` 清除所有計時器
+- [x] T014 [US2] 修改 `src/routes/questions.js` 中 `PATCH /:questionNumber/finish` 路由：在現有 `updateStatus → io.emit('question:finish') → submitQueue.processAll() → finalizeRanking(qn)` 序列完成後，新增 `answersBatchService.stop(qn)` 呼叫
+- [x] T015 [US2] 實作 `public/teacher/question.html`：頁面載入時從 URL 解析題號，呼叫 `GET /api/teacher/questions/:qn/answers` 取得初始資料；渲染回答列表（rank、studentId、group、entries、adjudicatedAtMs）及 first/firstConfirmed 標示；監聽 `answers:batch`（題號相符）→ 更新列表；監聽 `question:finish`（題號相符）→ 重新呼叫 GET API 取得 `firstConfirmed: true` 並更新「第一名」標示；介面文字使用繁體中文；API 回 403 且訊息含「過期」時，比照 `public/teacher/console.html` 的 `redirectIfExpired` 導向 `/teacher/login?expired=1`；時序說明：PATCH .../finish 與結算的 updateStatus → io.emit('question:finish') → submitQueue.processAll() → finalizeRanking(qn) 在同一次同步執行中完成（processAll 為同步函式），教師頁收到 question:finish 後發出的 GET 請求一定在 finalizeRanking 完成之後處理，不需要延遲
 
 **Checkpoint**: US2 可獨立測試 — 教師詳細頁批次更新，學生不收到 answers:batch
 
@@ -95,18 +95,18 @@
 
 ### Tests for User Story 3（spec.md 明確要求整合測試）
 
-- [ ] T016 [P] [US3] 在 `test/settleRoute.test.js` 實作整合測試：覆蓋正常結算（OPEN→FINISH→公布）、409 重複結算、空回答時 `first: null`、finally 確保 isSettling 恢復 false；結算前已被教師手動停止（FINISHED）、尚未公布的題目，結算後必須出現在 results 與 `getPublished()` 中；結算後再開放新題目、停止後再次結算，新題目被公布，先前已公布的結果仍在（`_published` 只增不減）；使用 `activityPhase.reset()` 隔離狀態
-- [ ] T017 [P] [US3] 在 `test/answersBatch.test.js` 實作整合測試：覆蓋計時器啟動/停止、只有已判定回答才觸發推送、stopAll 清除所有計時器；使用假 io 物件驗證推送
-- [ ] T018 [P] [US3] 在 `test/settleSecurityLeak.test.js` 實作整合測試：結算前呼叫 `GET /api/student/questions`，確認回應不含 `publishedResults`；結算後才出現；response 中不含其他學生的 answer 內容（FR-015、FR-016）
+- [x] T016 [P] [US3] 在 `test/settleRoute.test.js` 實作整合測試：覆蓋正常結算（OPEN→FINISH→公布）、409 重複結算、空回答時 `first: null`、finally 確保 isSettling 恢復 false；結算前已被教師手動停止（FINISHED）、尚未公布的題目，結算後必須出現在 results 與 `getPublished()` 中；結算後再開放新題目、停止後再次結算，新題目被公布，先前已公布的結果仍在（`_published` 只增不減）；使用 `activityPhase.reset()` 隔離狀態
+- [x] T017 [P] [US3] 在 `test/answersBatch.test.js` 實作整合測試：覆蓋計時器啟動/停止、只有已判定回答才觸發推送、stopAll 清除所有計時器；使用假 io 物件驗證推送
+- [x] T018 [P] [US3] 在 `test/settleSecurityLeak.test.js` 實作整合測試：結算前呼叫 `GET /api/student/questions`，確認回應不含 `publishedResults`；結算後才出現；response 中不含其他學生的 answer 內容（FR-015、FR-016）
 
 ### Implementation for User Story 3
 
-- [ ] T019 [US3] 實作 `src/store/activityPhase.js`：依 data-model.md 完整實作 `isSettling / setSettling / markPublished / getPublished / reset`；`_published` 只增不減（FR-014）
-- [ ] T020 [US3] 在 `test/activityPhase.test.js` 實作單元測試：覆蓋所有方法，包含重複 markPublished 的冪等性
-- [ ] T021 [US3] 實作 `src/routes/settle.js`：`POST /api/teacher/settle`；套用 `requireTeacher`；依 `contracts/http-routes.md` 的 6 步驟流程實作（isSettling→409、setSettling(true)、逐 OPEN 題 updateStatus/question:finish/processAll()/finalizeRanking/stop、markPublished 新 FINISHED、getPublished 取全部結果/settle:published、finally setSettling(false)）；`io` 由 `req.app.get('io')` 取得
-- [ ] T022 [US3] 修改 `src/routes/student.js` `GET /api/student/questions`：在現有回應加入選用欄位 `publishedResults`（只在 `activityPhase.getPublished().length > 0` 時附上）；每筆含 `questionNumber`、`first`（`{ studentId, group } | null`）、`myGroupWon`（`first !== null && first.group === studentGroup`）；`studentGroup` 由 `studentsStore.get(studentId).group` 取得（FR-015、FR-016）
-- [ ] T023 [US3] 修改 `public/teacher/console.html`：「結算」按鈕點擊後呼叫 `POST /api/teacher/settle`；處理中按鈕 disabled 且文字改為「結算中…」；409 時提示使用者；成功後恢復按鈕（FR-010）
-- [ ] T024 [US3] 修改 `public/student/questions.html`：監聽 `settle:published`→ 在同一畫面顯示每題第一名（studentId + group）與 myGroupWon；`first === null` 時顯示「沒有第一名」（FR-013）；題目列表與結算結果共存在同一畫面（FR-014）；介面文字使用繁體中文
+- [x] T019 [US3] 實作 `src/store/activityPhase.js`：依 data-model.md 完整實作 `isSettling / setSettling / markPublished / getPublished / reset`；`_published` 只增不減（FR-014）
+- [x] T020 [US3] 在 `test/activityPhase.test.js` 實作單元測試：覆蓋所有方法，包含重複 markPublished 的冪等性
+- [x] T021 [US3] 實作 `src/routes/settle.js`：`POST /api/teacher/settle`；套用 `requireTeacher`；依 `contracts/http-routes.md` 的 6 步驟流程實作（isSettling→409、setSettling(true)、逐 OPEN 題 updateStatus/question:finish/processAll()/finalizeRanking/stop、markPublished 新 FINISHED、getPublished 取全部結果/settle:published、finally setSettling(false)）；`io` 由 `req.app.get('io')` 取得
+- [x] T022 [US3] 修改 `src/routes/student.js` `GET /api/student/questions`：在現有回應加入選用欄位 `publishedResults`（只在 `activityPhase.getPublished().length > 0` 時附上）；每筆含 `questionNumber`、`first`（`{ studentId, group } | null`）、`myGroupWon`（`first !== null && first.group === studentGroup`）；`studentGroup` 由 `studentsStore.get(studentId).group` 取得（FR-015、FR-016）
+- [x] T023 [US3] 修改 `public/teacher/console.html`：「結算」按鈕點擊後呼叫 `POST /api/teacher/settle`；處理中按鈕 disabled 且文字改為「結算中…」；409 時提示使用者；成功後恢復按鈕（FR-010）
+- [x] T024 [US3] 修改 `public/student/questions.html`：監聽 `settle:published`→ 在同一畫面顯示每題第一名（studentId + group）與 myGroupWon；`first === null` 時顯示「沒有第一名」（FR-013）；題目列表與結算結果共存在同一畫面（FR-014）；介面文字使用繁體中文
 
 **Checkpoint**: US3 可獨立測試 — 結算流程完整，學生端即時顯示，整合測試全通過
 
@@ -122,9 +122,9 @@
 
 ### Implementation for User Story 4
 
-- [ ] T025 [P] [US4] 修改 `public/student/answer.html`：每次輸入欄位變動時，以 `localStorage` key `draft:{studentId}:{questionNumber}` 儲存答案陣列（JSON）；頁面載入時若 key 存在且題目狀態為 OPEN 且 `studentStatus === 'NOT_ANSWERED'` 則回填；POST 成功（`result: 'RECEIVED'`）後清除 key；收到 `question:finish`（題號相符）後清除 key；localStorage 操作以 try/catch 靜默降級（FR-019）
-- [ ] T026 [P] [US4] 修改 `public/teacher/console.html`：頁面載入時呼叫 `GET /api/teacher/questions`，以回應中的 `worksheetId` 自動選回下拉選單對應選項（FR-020）
-- [ ] T027 [US4] 修改 `public/student/questions.html`：頁面載入與重新連線時呼叫 `GET /api/student/questions`，若回應含 `publishedResults`，在同一畫面渲染已公布的結果（FR-018）；與 T024 的 `settle:published` 共用同一個渲染函式
+- [x] T025 [P] [US4] 修改 `public/student/answer.html`：每次輸入欄位變動時，以 `localStorage` key `draft:{studentId}:{questionNumber}` 儲存答案陣列（JSON）；頁面載入時若 key 存在且題目狀態為 OPEN 且 `studentStatus === 'NOT_ANSWERED'` 則回填；POST 成功（`result: 'RECEIVED'`）後清除 key；收到 `question:finish`（題號相符）後清除 key；localStorage 操作以 try/catch 靜默降級（FR-019）
+- [x] T026 [P] [US4] 修改 `public/teacher/console.html`：頁面載入時呼叫 `GET /api/teacher/questions`，以回應中的 `worksheetId` 自動選回下拉選單對應選項（FR-020）
+- [x] T027 [US4] 修改 `public/student/questions.html`：頁面載入與重新連線時呼叫 `GET /api/student/questions`，若回應含 `publishedResults`，在同一畫面渲染已公布的結果（FR-018）；與 T024 的 `settle:published` 共用同一個渲染函式
 
 **Checkpoint**: US4 可獨立測試 — 草稿保留、控制台還原、結算結果還原均通過
 
@@ -134,12 +134,14 @@
 
 **Purpose**: 安全、樣式、一致性收尾
 
-- [ ] T028 [P] 確認所有介面文字（按鈕 label、錯誤提示、狀態標示）為繁體中文（原則 7）；逐一核查新增的 HTML 頁面與 JSON 錯誤訊息
-- [ ] T029 [P] 確認錯誤訊息不含堆疊追蹤或內部欄位名（原則 2）；`settle.js` 錯誤處理不回傳 `err.stack`；並逐一確認所有 `/api/teacher/` 路由（含新增的 `open-all`、`/:qn/answers`、`settle`）都套用 `requireTeacher`（SC-006）
-- [ ] T030 執行 `npm test` 確認現有測試與新增測試全部通過；回報通過數量與失敗原因
-- [ ] T031 [P] 依 `specs/004-result-display-sync/quickstart.md` 逐場景手動驗證（場景 1–7）；記錄各場景通過/失敗
-- [ ] T035 圖表一致性檢查（constitution 原則 1）：逐一比對 `diagrams/004/` 三張圖與實作後的程式（函式名稱、API 路徑、Socket.IO 事件、呼叫順序），不一致處更新對應 `.puml`；類別圖的 `Answer` 補上 `group` 欄位；執行 `java -jar plantuml.jar "./diagrams/004/*.puml"` 重新產生 PNG
-- [ ] T036 建立 `specs/004-result-display-sync/verification.md`，格式比照 `specs/003-buzzer-submit-judge/verification.md`：自動測試結果（逐檔數量與總數）、人工驗證結果（quickstart 場景 1–7）、問題與修正紀錄、SpecKit 流程紀錄、已知限制；SC-004 引用 003 的 `test/stress.test.js`（100 人同時送出）結果；SC-003 以人工驗證記錄
+- [x] T028 [P] 確認所有介面文字（按鈕 label、錯誤提示、狀態標示）為繁體中文（原則 7）；逐一核查新增的 HTML 頁面與 JSON 錯誤訊息
+- [x] T029 [P] 確認錯誤訊息不含堆疊追蹤或內部欄位名（原則 2）；`settle.js` 錯誤處理不回傳 `err.stack`；並逐一確認所有 `/api/teacher/` 路由（含新增的 `open-all`、`/:qn/answers`、`settle`）都套用 `requireTeacher`（SC-006）
+- [x] T030 執行 `npm test` 確認現有測試與新增測試全部通過；回報通過數量與失敗原因
+- [ ] T031 [P] 依 `specs/004-result-display-sync/quickstart.md` 逐場景手動驗證（場景 1–7）；記錄各場景通過/失敗（**待人工驗證**）
+- [x] T035 圖表一致性檢查（constitution 原則 1）：逐一比對 `diagrams/004/` 三張圖與實作後的程式（函式名稱、API 路徑、Socket.IO 事件、呼叫順序），不一致處更新對應 `.puml`；類別圖的 `Answer` 補上 `group` 欄位；執行 `java -jar plantuml.jar "./diagrams/004/*.puml"` 重新產生 PNG
+- [x] T036 建立 `specs/004-result-display-sync/verification.md`，格式比照 `specs/003-buzzer-submit-judge/verification.md`：自動測試結果（逐檔數量與總數）、人工驗證結果（quickstart 場景 1–7）、問題與修正紀錄、SpecKit 流程紀錄、已知限制；SC-004 引用 003 的 `test/stress.test.js`（100 人同時送出）結果；SC-003 以人工驗證記錄
+- [x] T037 [P] 新增 `test/importClear.test.js`（FR-021）：匯入成功後 `answersStore`、`rankingModule`、`submitQueue`、`serial`、`activityPhase.getPublished()` 均已清空，`activityPhase.getRound()` 遞增，學生 `studentStatus` 回到 `NOT_ANSWERED`，`GET /api/student/questions` 回應包含 `round`；使用假環境變數，mock `parseWorksheet` 與 `createSheetsClient` 避免呼叫外部 API
+- [x] T038 實作 FR-021：(a) `src/store/activityPhase.js` 新增 `clearPublished()`（清除 `_published`）、`nextRound()`（`_round += 1`）、`getRound()`（回傳 `_round`）；(b) `src/routes/questions.js` 的 `POST /api/teacher/import` 成功後依序呼叫 `answersBatchService.stopAll()`、`answersStore.clear()`、`rankingModule.clear()`、`submitQueue.reset()`、`serial.reset()`、`activityPhase.clearPublished()`、`activityPhase.nextRound()`、`io.emit('worksheet:imported', { round: activityPhase.getRound() })`，回應加入 `round` 欄位；(c) `src/routes/student.js` 的 `GET /api/student/questions` 回應加入 `round: activityPhase.getRound()`；(d) `public/student/answer.html` 草稿 key 改為 `draft:{round}:{studentId}:{questionNumber}`，`round` 由 `GET /api/student/questions` 的 `round` 欄位取得；收到 `worksheet:imported` 後若 round 改變則導向 `/student/questions`；(e) `public/student/questions.html` 收到 `worksheet:imported` 後呼叫 `loadQuestions()`；(f) `public/teacher/question.html` 收到 `worksheet:imported` 後導向 `/teacher/console`
 
 ---
 

@@ -135,15 +135,36 @@
 
 ---
 
-### GET /api/student/questions（修改：新增 publishedResults）
+### POST /api/teacher/import（修改：匯入成功後清除並通知，FR-021）
+
+**修改位置**: `src/routes/questions.js`
+
+`store.setWorksheet` 成功後，在回應前依序執行：
+1. `answersBatchService.stopAll()`
+2. `answersStore.clear()`
+3. `rankingModule.clear()`
+4. `submitQueue.reset()`
+5. `serial.reset()`
+6. `activityPhase.clearPublished()` + `activityPhase.nextRound()`
+7. `io.emit('worksheet:imported', { round: activityPhase.getRound() })`
+
+**成功回應** `200 OK`（新增 `round`）：
+```json
+{ "ok": true, "round": 1, "questions": [...] }
+```
+
+---
+
+### GET /api/student/questions（修改：新增 publishedResults 與 round）
 
 **修改位置**: `src/routes/student.js`
 
-現有行為不變，新增選用欄位 `publishedResults`（僅在有已公布題目時才附上）：
+現有行為不變，新增選用欄位 `publishedResults`（僅在有已公布題目時才附上）與必要欄位 `round`：
 
 ```json
 {
   "ok": true,
+  "round": 1,
   "questions": [
     {
       "questionNumber": "1",

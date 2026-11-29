@@ -59,7 +59,28 @@
       formArea.querySelectorAll('input, button').forEach((el) => { el.disabled = true; });
     }
 
-    function buildForm(answerCells) {
+    let studentId = null;
+    let currentRound = null;
+
+    function draftKey() {
+      return `draft:${currentRound}:${studentId}:${questionNumber}`;
+    }
+
+    function saveDraft() {
+      if (!studentId) return;
+      try {
+        const inputs = formArea.querySelectorAll('input[type="text"]');
+        const entries = Array.from(inputs).map(el => el.value);
+        localStorage.setItem(draftKey(), JSON.stringify(entries));
+      } catch {}
+    }
+
+    function clearDraft() {
+      if (!studentId) return;
+      try { localStorage.removeItem(draftKey()); } catch {}
+    }
+
+    function buildForm(answerCells, draftEntries) {
       let html = '';
       answerCells.forEach((cell, i) => {
         const label = cell.subLabel ? `<label>${cell.subLabel}</label>` : '';
@@ -68,6 +89,19 @@
       html += `<div class="error-msg" id="err-msg"></div>`;
       html += `<button class="submit-btn" id="submit-btn">搶答！</button>`;
       formArea.innerHTML = html;
+
+      // 回填草稿
+      if (draftEntries) {
+        draftEntries.forEach((val, i) => {
+          const el = document.getElementById(`entry-${i}`);
+          if (el) el.value = val;
+        });
+      }
+
+      // 每次輸入變動時儲存草稿
+      formArea.querySelectorAll('input[type="text"]').forEach(el => {
+        el.addEventListener('input', saveDraft);
+      });
 
       document.getElementById('submit-btn').addEventListener('click', handleSubmit);
     }
@@ -93,8 +127,10 @@
         .then((data) => {
           submitted = true;
           if (data.result === 'RECEIVED') {
+            clearDraft();
             showStatus('已送出', 'status-received');
           } else if (data.result === 'FINISHED') {
+            clearDraft();
             showStatus('已截止', 'status-finished');
           } else if (data.result === 'INVALID') {
             showStatus(`未計入：${data.reason || '格式錯誤'}`, 'status-invalid');
@@ -144,13 +180,20 @@
       title.textContent = '找不到題目';
     } else {
       title.textContent = `第 ${questionNumber} 題`;
-      fetch('/api/student/questions')
+      // 先等 /api/student/me 取得 studentId，再呼叫 /api/student/questions
+      fetch('/api/student/me')
+        .then(r => r.json())
+        .then(meData => {
+          if (meData.ok) studentId = meData.studentId;
+          return fetch('/api/student/questions');
+        })
         .then((r) => r.json())
         .then((data) => {
           if (!data.ok) {
             if (data.redirect) location.href = data.redirect;
             return;
           }
+          currentRound = data.round ?? 0;
           const q = data.questions.find((x) => x.questionNumber === questionNumber);
           if (!q) {
             showStatus('找不到指定題目', 'status-finished');
@@ -165,8 +208,13 @@
             // FR-013a case 3：已截止
             showStatus('已截止', 'status-finished');
           } else if (q.status === 'OPEN') {
-            // FR-013a case 2：可作答，MUST NOT 預填暫存
-            buildForm(q.answerCells);
+            // FR-013a case 2：可作答；若有草稿則回填
+            let draftEntries = null;
+            try {
+              const raw = localStorage.getItem(draftKey());
+              if (raw) draftEntries = JSON.parse(raw);
+            } catch {}
+            buildForm(q.answerCells, draftEntries);
           } else {
             showStatus('此題尚未開放', 'status-finished');
           }
@@ -181,6 +229,7 @@
     socket.on('question:finish', ({ questionNumber: qn }) => {
       if (qn === questionNumber && !submitted) {
         submitted = true;
+        clearDraft();
         showStatus('已截止', 'status-finished');
       }
     });
@@ -192,6 +241,13 @@
 
     socket.on('session:expired', () => {
       location.href = '/student/login?expired=1';
+    });
+
+    // FR-021：學習單重新匯入後，若 round 改變則離開作答頁
+    socket.on('worksheet:imported', ({ round }) => {
+      if (round !== currentRound) {
+        location.href = '/student/questions';
+      }
     });
   </script>
 </body>

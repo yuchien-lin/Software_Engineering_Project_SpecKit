@@ -133,6 +133,11 @@
       if (String(payload.questionNumber) !== String(questionNumber)) return;
       loadAnswers();
     });
+
+    // FR-021：學習單重新匯入後舊資料已清除，回控制台
+    socket.on('worksheet:imported', () => {
+      location.href = '/teacher/console';
+    });
   </script>
 </body>
 </html>

@@ -141,6 +141,8 @@
       }
     }
 
+    let pendingWorksheetId = null;
+
     async function loadQuestions() {
       showError('questions-error', '');
       try {
@@ -149,6 +151,12 @@
         if (redirectIfExpired(res.status, data)) return;
         if (data.ok) {
           renderQuestions(data.questions);
+          // FR-020：記住 worksheetId，等學習單選項載入完成後再選回
+          if (data.worksheetId) {
+            pendingWorksheetId = data.worksheetId;
+            const select = document.getElementById('worksheets-select');
+            if (select) select.value = data.worksheetId;
+          }
         } else {
           showError('questions-error', data.error || '無法載入題目列表');
         }
@@ -196,6 +204,8 @@
           opt.textContent = ws.name;
           select.appendChild(opt);
         }
+        // FR-020：選項載入完成後，若 loadQuestions 已先記住 worksheetId 則補選回
+        if (pendingWorksheetId) select.value = pendingWorksheetId;
       } catch {
         showError('worksheets-error', '無法載入學習單清單，請稍後再試');
       }

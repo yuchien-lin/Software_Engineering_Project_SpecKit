@@ -1,5 +1,6 @@
 let _isSettling = false;
 let _published = new Set();
+let _round = 0;
 
 function isSettling() {
   return _isSettling;
@@ -19,9 +20,22 @@ function getPublished() {
   return Array.from(_published);
 }
 
-function reset() {
-  _isSettling = false;
+function clearPublished() {
   _published = new Set();
 }
 
-module.exports = { isSettling, setSettling, markPublished, getPublished, reset };
+function nextRound() {
+  _round += 1;
+}
+
+function getRound() {
+  return _round;
+}
+
+function reset() {
+  _isSettling = false;
+  _published = new Set();
+  _round = 0;
+}
+
+module.exports = { isSettling, setSettling, markPublished, getPublished, clearPublished, nextRound, getRound, reset };

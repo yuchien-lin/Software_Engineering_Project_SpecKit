@@ -7,6 +7,9 @@ const config = require('../config');
 const submitQueue = require('../store/submitQueue');
 const rankingModule = require('../store/ranking');
 const answersBatchService = require('../services/answersBatchService');
+const answersStore = require('../store/answers');
+const serial = require('../store/serial');
+const activityPhase = require('../store/activityPhase');
 
 const router = express.Router();
 
@@ -43,7 +46,17 @@ router.post('/api/teacher/import', requireTeacher, async (req, res) => {
     const sheetsClient = createSheetsClient(config.googleKeyPath);
     const questions = await parseWorksheet({ spreadsheetId, sheetsClient });
     store.setWorksheet(spreadsheetId, questions);
-    res.json({ ok: true, questions: store.getAll() });
+    // FR-021：清除上一輪資料並通知所有連線用戶
+    answersBatchService.stopAll();
+    answersStore.clear();
+    rankingModule.clear();
+    submitQueue.reset();
+    serial.reset();
+    activityPhase.clearPublished();
+    activityPhase.nextRound();
+    const io = req.app.get('io');
+    if (io) io.emit('worksheet:imported', { round: activityPhase.getRound() });
+    res.json({ ok: true, round: activityPhase.getRound(), questions: store.getAll() });
   } catch (err) {
     const statusCode = err.status ?? err.code;
     if (statusCode === 403 || statusCode === 404) {

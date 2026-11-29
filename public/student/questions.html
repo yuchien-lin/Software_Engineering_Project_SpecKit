@@ -101,7 +101,7 @@
           }
           questionsData = data.questions;
           render(questionsData);
-          if (data.publishedResults) renderResults(data.publishedResults);
+          renderResults(data.publishedResults || []);
         })
         .catch(() => { location.href = '/student/login'; });
     }
@@ -109,6 +109,11 @@
     loadQuestions();
 
     const socket = io();
+
+    // 重新連線時重新載入，以還原 publishedResults（FR-018）
+    socket.on('connect', () => {
+      loadQuestions();
+    });
 
     socket.on('question:open', ({ questionNumber }) => {
       const q = questionsData.find((x) => x.questionNumber === questionNumber);
@@ -140,6 +145,11 @@
 
     socket.on('session:expired', () => {
       location.href = '/student/login?expired=1';
+    });
+
+    // FR-021：學習單重新匯入後重新載入題目選單
+    socket.on('worksheet:imported', () => {
+      loadQuestions();
     });
   </script>
 </body>

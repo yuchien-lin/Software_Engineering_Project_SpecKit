@@ -45,16 +45,22 @@ in-memory 單例，管理活動階段狀態。
 |----------|------|------|
 | `_isSettling` | `boolean` | 結算是否正在處理中 |
 | `_published` | `Set<string>` | 已公布結果的題號集合 |
+| `_round` | `number` | 匯入輪次（初始為 0，每次匯入成功後 +1） |
 | `isSettling()` | `() → boolean` | 是否結算中 |
 | `setSettling(flag)` | `(boolean) → void` | 設定結算中狀態 |
 | `markPublished(questionNumbers)` | `(string[]) → void` | 將這些題號標記為已公布 |
 | `getPublished()` | `() → string[]` | 取得已公布的題號陣列 |
-| `reset()` | `() → void` | **僅供測試用**：清除所有狀態 |
+| `clearPublished()` | `() → void` | **匯入時使用**：清除已公布題號（不影響 `_round`） |
+| `nextRound()` | `() → void` | **匯入時使用**：`_round += 1` |
+| `getRound()` | `() → number` | 取得目前輪次，回傳給學生端（`GET /api/student/questions`） |
+| `reset()` | `() → void` | **僅供測試用**：清除所有狀態（含 `_round` 歸零） |
 
 **狀態語意**：
 - `_isSettling = true`：結算正在進行，同一時間的第二次 settle 請求應回 409
 - `_isSettling = false` + `_published.size > 0`：結算已完成，可再次結算（FR-014）
-- `_published`：只增不減（`markPublished` 只 add，不 clear），確保已公布結果不因新一輪作答而消失
+- `_published`：只增不減（`markPublished` 只 add，不 clear），確保已公布結果不因新一輪作答而消失；匯入時呼叫 `clearPublished()` 而非 `reset()` 以保留 `_round` 的遞增語意
+- `_round`：每次匯入成功後遞增，回傳給前端，作為 localStorage 草稿 key 的一部分（`draft:{round}:{studentId}:{questionNumber}`），避免舊草稿回填到新學習單的同題號
+- **匯入後各 store 清除方式**（FR-021，正式使用而非僅供測試）：`answersStore.clear()`、`rankingModule.clear()`、`submitQueue.reset()`、`serial.reset()`、`activityPhase.clearPublished()` + `activityPhase.nextRound()`
 
 ---
 
@@ -85,6 +91,7 @@ in-memory 單例，管理活動階段狀態。
 ```json
 {
   "ok": true,
+  "round": 1,
   "questions": [ /* 現有格式不變 */ ],
   "publishedResults": [
     {

@@ -108,6 +108,24 @@ if (socket.data.role === 'teacher') {
 
 ---
 
+### `worksheet:imported`
+
+**觸發時機**: `POST /api/teacher/import` 成功、清除各 store 並遞增 round 後，向**所有**連線用戶廣播（`io.emit()`）。
+
+**推送目標**: `io.emit()`（所有連線用戶，含學生）
+
+**Payload**:
+```json
+{ "round": 1 }
+```
+
+**前端行為**（FR-021）：
+- `public/student/questions.html`：收到後呼叫 `loadQuestions()`，重新拉取題目選單（舊結算結果隨之清除）
+- `public/student/answer.html`：收到後若當前 round 與 payload.round 不同，導向 `/student/questions`（作答頁已過時）
+- `public/teacher/question.html`（教師題目詳細頁）：收到後導向 `/teacher/console`（舊資料已清除）
+
+---
+
 ## 沿用事件（本功能繼續使用）
 
 | 事件 | 方向 | 觸發 | 說明 |
