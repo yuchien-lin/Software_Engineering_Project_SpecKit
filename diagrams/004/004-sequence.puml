@@ -18,6 +18,8 @@ participant "store/questions" as QStore
 participant "store/answers" as AStore
 participant "store/ranking" as Rank
 participant "store/submitQueue" as Queue
+participant "answersBatchService <<new>>" as Batch
+participant "store/serial" as Serial
 participant "Socket.IO (server.js)" as IO
 
 == 第一段：逐題開始／停止與全部開放 ==
@@ -26,6 +28,7 @@ participant "Socket.IO (server.js)" as IO
 Console -> QRoute : PATCH /api/teacher/questions/:qn/open
 QRoute -> QStore : updateStatus(qn, 'OPEN')
 QRoute -> IO : io.emit('question:open', {questionNumber})
+QRoute -> Batch : answersBatchService.start(qn, io) <<new>>
 IO --> Questions : question:open
 Questions -> Questions : 更新按鈕→可作答（開放中）
 QRoute --> Console : {ok:true}
@@ -41,6 +44,7 @@ Questions -> Questions : 更新按鈕→已結束
 QRoute -> Queue : submitQueue.processAll()
 Queue -> AStore : adjudicatedAt = receivedAtHr + 0n
 QRoute -> Rank : finalizeRanking(qn)
+QRoute -> Batch : answersBatchService.stop(qn) <<new>>
 QRoute --> Console : {ok:true}
 
 教師 -> Console : 點「全部開放」<<new>>
@@ -48,6 +52,7 @@ Console -> QRoute : PATCH /api/teacher/questions/open-all <<new>>
 loop 每一題 CLOSED 題目 <<new>>
   QRoute -> QStore : updateStatus(qn, 'OPEN')
   QRoute -> IO : io.emit('question:open', {questionNumber})
+  QRoute -> Batch : answersBatchService.start(qn, io) <<new>>
   IO --> Questions : question:open
 end
 Questions -> Questions : 所有尚未開放→開放中
@@ -55,22 +60,25 @@ QRoute --> Console : {ok:true} <<new>>
 Console -> QRoute : GET /api/teacher/questions
 QRoute --> Console : questions[]（所有題目開放中）
 
-== 第二段：題目詳細頁批次推送與暫定第一名 ==
+== 第二段：題目詳細頁批次推送與暫定第一名（FR-022） ==
 
 教師 -> Console : 點「查看」（進入題目詳細頁）<<new>>
 Console -> Detail : 開啟題目詳細頁 <<new>>
 Detail -> QRoute : GET /api/teacher/questions/:qn/answers <<new>>
-QRoute -> AStore : getAllByQuestion(qn)
-QRoute -> Rank : getProvisionalFirst(qn)
-QRoute --> Detail : {answers[], provisionalFirst} <<new>>
+QRoute -> Batch : buildAnswerList(qn) <<new>>
+QRoute --> Detail : {answers[], first, firstConfirmed} <<new>>
 
-note over IO
-  題目開放中時，每 0.2～0.5 秒彙整一次
-  推送給教師專用 room <<new>>
+note over Batch
+  題目開放中時，每 300 ms 彙整一次
+  只在已判定筆數增加時才推送
+  推送給教師專用 room (teacher:room)<<new>>
 end note
 
-IO --> Detail : answers:batch <<new>>（教師專用 room）
-Detail -> Detail : 更新答題列表與暫定第一名 <<new>>
+IO --> Detail : answers:batch <<new>>（teacher:room）
+Detail -> Detail : 更新答題列表與第一名 <<new>>
+
+IO --> Console : answers:batch <<new>>（teacher:room，FR-022）
+Console -> Console : 只更新該題第一名標籤 <<new>>
 
 == 第三段：結算流程 ==
 
@@ -90,14 +98,18 @@ loop 每一題 OPEN 題目 <<new>>
   Settle -> Queue : processAll() <<new>>
   Queue -> AStore : adjudicatedAt = receivedAtHr + 0n
   Settle -> Rank : finalizeRanking(qn) <<new>>
+  Settle -> Batch : answersBatchService.stop(qn) <<new>>
 end
-Settle -> Phase : markPublished(questionNumbers) <<new>>
+Settle -> Phase : markPublished（所有已結束且尚未公布的題目，含先手動停止者） <<new>>
 Settle -> IO : io.emit('settle:published', {results}) <<new>>
 IO --> Questions : settle:published <<new>>
-Questions -> Questions : 顯示結算結果 <<new>>
-Settle -> Phase : setSettling(false) <<new>>
+Questions -> SRoute : loadQuestions() → GET /api/student/questions <<new>>
+SRoute --> Questions : {questions[], publishedResults} <<new>>
+Questions -> Questions : 渲染題目列表與結算結果 <<new>>
+Settle -> Phase : setSettling(false)（finally）<<new>>
 Settle --> Console : {ok:true, results} <<new>>
-Console -> Console : 顯示結算結果 <<new>>
+Console -> QRoute : loadQuestions() → GET /api/teacher/questions <<new>>
+QRoute --> Console : questions[]（已結束）<<new>>
 
 == 第四段：學生重新整理或重連後拉取完整狀態 ==
 
@@ -112,12 +124,6 @@ SRoute --> Questions : {questions[], publishedResults} <<new>>
 Questions -> Questions : 渲染題目列表（狀態同步）
 Questions -> Questions : 在同一畫面顯示已公布題目的結果（若有）<<new>>
 
-note over Questions
-  draft 保留（草稿回填）<<new>>
-  若 localStorage 有未送出草稿
-  且題目仍為開放中，回填輸入框
-end note
-
 == 第五段：重新整理後狀態還原 ==
 
 教師 -> Console : 重新整理控制台
@@ -127,13 +133,35 @@ Console -> Console : 依 worksheetId 選回學習單
 
 教師 -> Detail : 重新整理題目詳細頁 <<new>>
 Detail -> QRoute : GET /api/teacher/questions/:qn/answers <<new>>
-QRoute -> AStore : getAllByQuestion(qn)
-QRoute -> Rank : getProvisionalFirst(qn)
-QRoute --> Detail : {answers[], provisionalFirst} <<new>>
+QRoute -> Batch : buildAnswerList(qn) <<new>>
+QRoute --> Detail : {answers[], first, firstConfirmed} <<new>>
 
 學生 -> Answer : 重新整理作答頁
-Answer -> Answer : 從 localStorage 還原未送出的答案（FR-019）
-Answer -> SRoute : GET /api/student/questions
-SRoute --> Answer : {questions[]}（確認題目狀態仍為 OPEN）
+Answer -> SRoute : GET /api/student/me <<new>>
+SRoute --> Answer : {ok:true, studentId} <<new>>
+Answer -> SRoute : GET /api/student/questions <<new>>
+SRoute --> Answer : {questions[], round} <<new>>
+Answer -> Answer : 以 draft:{round}:{studentId}:{qn} 取草稿回填 <<new>>
+
+== 第六段：重新匯入（FR-021） ==
+
+教師 -> Console : 選學習單後點「匯入」<<new>>
+Console -> QRoute : POST /api/teacher/import <<new>>
+QRoute -> QStore : setWorksheet(spreadsheetId, questions) <<new>>
+QRoute -> Batch : answersBatchService.stopAll() <<new>>
+QRoute -> AStore : answersStore.clear() <<new>>
+QRoute -> Rank : rankingModule.clear() <<new>>
+QRoute -> Queue : submitQueue.reset() <<new>>
+QRoute -> Serial : serial.reset() <<new>>
+QRoute -> Phase : activityPhase.clearPublished() <<new>>
+QRoute -> Phase : activityPhase.nextRound() <<new>>
+QRoute -> IO : io.emit('worksheet:imported', {round}) <<new>>
+IO --> Console : worksheet:imported → loadQuestions() <<new>>
+IO --> Detail : worksheet:imported → location.href='/teacher/console' <<new>>
+IO --> Questions : worksheet:imported → loadQuestions() <<new>>
+IO --> Answer : worksheet:imported → 若 round 不同則 location.href='/student/questions' <<new>>
+QRoute --> Console : {ok:true, round, questions[]} <<new>>
+Console -> QRoute : GET /api/teacher/questions <<new>>
+QRoute --> Console : questions[]（已重設） <<new>>
 
 @enduml

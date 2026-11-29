@@ -37,6 +37,7 @@ package "Store（in-memory）" {
   storage [store/answers.js]
   storage [store/ranking.js]
   storage [store/submitQueue.js]
+  storage [store/serial.js]
   storage [ActivityPhase <<new>>]
 }
 
@@ -47,7 +48,7 @@ package "Store（in-memory）" {
 
 ' 學生端 REST
 [questions.html] --> [routes/student.js] : GET /api/student/questions
-[answer.html] --> [routes/student.js] : POST /api/student/answers
+[answer.html] --> [routes/student.js] : GET /api/student/me <<new>>\nGET /api/student/questions <<new>>\nPOST /api/student/answers
 
 ' Middleware 保護
 [routes/questions.js] ..> [requireTeacher]
@@ -55,15 +56,18 @@ package "Store（in-memory）" {
 [routes/student.js] ..> [requireStudentApi]
 
 ' Socket.IO push
-[server.js] --> [questions.html] : question:open\nquestion:finish\nsettle:published <<new>>
-[server.js] --> [answer.html] : question:finish
-[server.js] --> [QuestionDetailPage <<new>>] : answers:batch <<new>>（教師專用 room）
+[server.js] --> [questions.html] : question:open\nquestion:finish\nsettle:published <<new>>\nworksheet:imported <<new>>
+[server.js] --> [answer.html] : question:finish\nworksheet:imported <<new>>
+[server.js] --> [QuestionDetailPage <<new>>] : answers:batch <<new>>（教師專用 room）\nquestion:open <<new>>\nquestion:finish <<new>>\nworksheet:imported <<new>>
+[server.js] --> [console.html] : answers:batch <<new>>（教師專用 room）\nquestion:finish <<new>>\nworksheet:imported <<new>>
 
 ' Routes → Store
 [routes/questions.js] --> [store/questions.js]
 [routes/questions.js] --> [store/answers.js]
 [routes/questions.js] --> [store/submitQueue.js]
 [routes/questions.js] --> [store/ranking.js]
+[routes/questions.js] --> [store/serial.js]
+[routes/questions.js] --> [ActivityPhase <<new>>]
 [SettleRoute <<new>>] --> [store/questions.js]
 [SettleRoute <<new>>] --> [store/submitQueue.js]
 [SettleRoute <<new>>] --> [store/ranking.js]
@@ -77,6 +81,7 @@ note right of [ActivityPhase <<new>>]
   isSettling() / setSettling(flag)
   markPublished(questionNumbers)
   getPublished()
+  clearPublished() / nextRound() / getRound()
 end note
 
 @enduml
