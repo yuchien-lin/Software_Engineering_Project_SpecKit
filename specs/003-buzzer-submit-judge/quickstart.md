@@ -151,7 +151,7 @@ node src/server.js
 
 ## 情境 H：重複送出只採第一筆
 
-> **注意**：AnswerStore 內容與 `getFinalFirst()` 結果無法從畫面觀察，以整合測試 `test/rankingIntegration.test.js`（T030）驗證；畫面確認待 004 完成後補做。
+> **注意**：「兩次送出都回覆 RECEIVED、第二筆標記為重複、排名只算第一筆」以路由處理函式測試 `test/submitApi.test.js`（T046）驗證；第一名判定以 `test/rankingIntegration.test.js`（T030）驗證；畫面確認待 004 完成後補做。
 
 **目的**：驗證同一學生同一題送出多次時，只有 serialNumber 最小的第一筆計入排名。
 
