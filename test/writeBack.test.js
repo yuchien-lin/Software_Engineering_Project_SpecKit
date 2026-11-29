@@ -29,6 +29,7 @@ const questionsStore = require('../src/store/questions');
 const rankingStore = require('../src/store/ranking');
 const answersStore = require('../src/store/answers');
 const activityPhase = require('../src/store/activityPhase');
+const writeBackQueue = require('../src/store/writeBackQueue');
 const { httpServer } = require('../src/server');
 
 let port;
@@ -88,6 +89,7 @@ beforeEach(() => {
   answersStore.clear();
   rankingStore.clear();
   activityPhase.reset();
+  writeBackQueue.reset();
   _fakeSheetsWriteClientInstance = null;
 });
 
@@ -246,5 +248,175 @@ describe('POST /api/teacher/write-back', () => {
     assert.equal(res.data.ok, true);
     assert.equal(res.data.writtenCount, 1);
     assert.ok(batchUpdateCalled, 'batchUpdate 應被呼叫');
+  });
+});
+
+// ─── T010：有匯入的學習單，但無已公布題目 ────────────────────────────────────
+
+describe('POST /api/teacher/write-back 無已公布題目', () => {
+  test('已匯入學習單但無已公布題目 → 400 "沒有可寫回的題目"', async () => {
+    questionsStore.setWorksheet('sheet-1', [
+      { questionNumber: '1', answerCells: [{ subLabel: '', rowIndex: 0, columnIndex: 0 }] },
+    ]);
+    // 不 markPublished，getPublished() = []
+    const res = await postWriteBack();
+    assert.equal(res.status, 400);
+    assert.equal(res.data.error, '沒有可寫回的題目');
+  });
+});
+
+// ─── T012：Google 錯誤映射（全部回 502）────────────────────────────────────
+
+function setupWriteData(fakeBatchUpdate) {
+  questionsStore.setWorksheet('sheet-err', [
+    { questionNumber: '1', answerCells: [{ subLabel: '', rowIndex: 0, columnIndex: 0 }] },
+  ]);
+  answersStore.save({
+    questionNumber: '1', studentId: 'stu1', isDuplicate: false,
+    adjudicatedAt: 1, serialNumber: 1,
+    content: { entries: [{ subLabel: '', text: '答案' }] },
+  });
+  rankingStore.finalizeRanking('1');
+  activityPhase.markPublished(['1']);
+  _fakeSheetsWriteClientInstance = {
+    spreadsheets: { values: { batchUpdate: fakeBatchUpdate } },
+  };
+}
+
+describe('POST /api/teacher/write-back Google 錯誤映射', () => {
+  test('Google 403 → 502 "沒有編輯權限"', async () => {
+    setupWriteData(async () => { const e = new Error('forbidden'); e.status = 403; throw e; });
+    const res = await postWriteBack();
+    assert.equal(res.status, 502);
+    assert.equal(res.data.error, '沒有編輯權限');
+  });
+
+  test('Google 404 → 502 "找不到學習單"', async () => {
+    setupWriteData(async () => { const e = new Error('not found'); e.status = 404; throw e; });
+    const res = await postWriteBack();
+    assert.equal(res.status, 502);
+    assert.equal(res.data.error, '找不到學習單');
+  });
+
+  test('Google 429 → 502 "寫入請求過於頻繁，請稍後再試"', async () => {
+    setupWriteData(async () => { const e = new Error('too many'); e.status = 429; throw e; });
+    const res = await postWriteBack();
+    assert.equal(res.status, 502);
+    assert.equal(res.data.error, '寫入請求過於頻繁，請稍後再試');
+  });
+
+  test('其他 4xx → 502 "寫入失敗，請稍後再試"', async () => {
+    setupWriteData(async () => { const e = new Error('bad request'); e.status = 400; throw e; });
+    const res = await postWriteBack();
+    assert.equal(res.status, 502);
+    assert.equal(res.data.error, '寫入失敗，請稍後再試');
+  });
+
+  test('無狀態碼（重試用完）→ 502 "無法連線至雲端服務，請稍後再試"', async () => {
+    setupWriteData(async () => { throw new Error('無法連線至雲端服務，請稍後再試'); });
+    const res = await postWriteBack();
+    assert.equal(res.status, 502);
+    assert.equal(res.data.error, '無法連線至雲端服務，請稍後再試');
+  });
+});
+
+// ─── T013：WriteBackQueue 單元測試 ────────────────────────────────────────
+
+describe('WriteBackQueue', () => {
+  test('單一 task 立即執行並回傳結果', async () => {
+    const result = await writeBackQueue.enqueue(() => Promise.resolve('done'));
+    assert.equal(result, 'done');
+  });
+
+  test('第二個 task 等待第一個完成後才執行', async () => {
+    const log = [];
+    let resolveFirst;
+    const p1 = writeBackQueue.enqueue(() => new Promise(res => {
+      resolveFirst = () => { log.push('1'); res(); };
+    }));
+    const p2 = writeBackQueue.enqueue(() => { log.push('2'); return Promise.resolve(); });
+    // 等待 microtask 讓 task1 開始執行（resolveFirst 被賦值）
+    await new Promise(resolve => setImmediate(resolve));
+    resolveFirst();
+    await Promise.all([p1, p2]);
+    assert.deepEqual(log, ['1', '2']);
+  });
+
+  test('第一個 task 失敗不阻塞第二個', async () => {
+    let ran = false;
+    const p1 = writeBackQueue.enqueue(() => Promise.reject(new Error('fail')));
+    const p2 = writeBackQueue.enqueue(() => { ran = true; return Promise.resolve(); });
+    await p1.catch(() => {});
+    await p2;
+    assert.ok(ran);
+  });
+
+  test('isWriting() 在執行中為 true，完成後為 false', async () => {
+    let during = false;
+    const p = writeBackQueue.enqueue(async () => {
+      during = writeBackQueue.isWriting();
+    });
+    await p;
+    assert.ok(during);
+    assert.ok(!writeBackQueue.isWriting());
+  });
+
+  test('reset() 後 isWriting() 為 false', () => {
+    writeBackQueue.reset();
+    assert.ok(!writeBackQueue.isWriting());
+  });
+});
+
+// ─── T014：兩個同時 POST 請求依序完成，都回 200 ──────────────────────────
+
+describe('POST /api/teacher/write-back 佇列並行', () => {
+  test('兩個同時 POST 請求都回 200（依序，不回 409）', async () => {
+    questionsStore.setWorksheet('sheet-1', [
+      { questionNumber: '1', answerCells: [{ subLabel: '', rowIndex: 0, columnIndex: 0 }] },
+    ]);
+    answersStore.save({
+      questionNumber: '1', studentId: 'stu1', isDuplicate: false,
+      adjudicatedAt: 1, serialNumber: 1,
+      content: { entries: [{ subLabel: '', text: '答案' }] },
+    });
+    rankingStore.finalizeRanking('1');
+    activityPhase.markPublished(['1']);
+    _fakeSheetsWriteClientInstance = {
+      spreadsheets: { values: { batchUpdate: async () => ({}) } },
+    };
+    const [r1, r2] = await Promise.all([postWriteBack(), postWriteBack()]);
+    assert.equal(r1.status, 200);
+    assert.equal(r2.status, 200);
+  });
+});
+
+// ─── T020：先匯入 ws1 再匯入 ws2，POST write-back 使用 ws2 ──────────────
+
+describe('POST /api/teacher/write-back 使用最新 spreadsheetId', () => {
+  test('先匯入 ws1 再匯入 ws2，確認寫回的是 ws2', async () => {
+    const capturedIds = [];
+    _fakeSheetsWriteClientInstance = {
+      spreadsheets: {
+        values: {
+          batchUpdate: async (args) => { capturedIds.push(args.spreadsheetId); return {}; },
+        },
+      },
+    };
+    questionsStore.setWorksheet('ws1', [
+      { questionNumber: '1', answerCells: [{ subLabel: '', rowIndex: 0, columnIndex: 0 }] },
+    ]);
+    questionsStore.setWorksheet('ws2', [
+      { questionNumber: '1', answerCells: [{ subLabel: '', rowIndex: 0, columnIndex: 0 }] },
+    ]);
+    answersStore.save({
+      questionNumber: '1', studentId: 'stu1', isDuplicate: false,
+      adjudicatedAt: 1, serialNumber: 1,
+      content: { entries: [{ subLabel: '', text: '答案' }] },
+    });
+    rankingStore.finalizeRanking('1');
+    activityPhase.markPublished(['1']);
+    const res = await postWriteBack();
+    assert.equal(res.status, 200);
+    assert.equal(capturedIds[0], 'ws2');
   });
 });
