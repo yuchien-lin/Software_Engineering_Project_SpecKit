@@ -7,6 +7,7 @@ const path = require('path');
 const teacherRouter = require('./routes/teacher');
 const studentRouter = require('./routes/student');
 const questionsRouter = require('./routes/questions');
+const settleRouter = require('./routes/settle');
 const studentsStore = require('./store/students');
 const socketsStore = require('./store/sockets');
 
@@ -34,11 +35,17 @@ io.engine.use(sessionMiddleware);
 app.use(teacherRouter);
 app.use(studentRouter);
 app.use(questionsRouter);
+app.use(settleRouter);
 
-// Socket.IO 認證中介層：握手時驗證 Session 有效且角色=學生
+// Socket.IO 認證中介層：握手時驗證 Session 有效
 io.use((socket, next) => {
   const req = socket.request;
   const s = req.session;
+  if (s && s.userId && s.role === 'teacher' && Date.now() <= s.expiresAt) {
+    socket.data.role = 'teacher';
+    socket.data.sessionId = req.sessionID;
+    return next();
+  }
   if (!s || !s.userId || s.role !== 'student') {
     return next(new Error('未授權'));
   }
@@ -52,6 +59,10 @@ io.use((socket, next) => {
 
 // Socket.IO 連線 / 斷線：更新學生連線狀態並維護 sockets Map
 io.on('connection', (socket) => {
+  if (socket.data.role === 'teacher') {
+    socket.join('teacher:room');
+    return;
+  }
   const { studentId } = socket.data;
   const student = studentsStore.get(studentId);
   if (student) {

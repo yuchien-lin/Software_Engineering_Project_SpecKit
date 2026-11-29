@@ -57,6 +57,25 @@ router.get('/api/teacher/questions', requireTeacher, (req, res) => {
   res.json({ ok: true, worksheetId: store.getWorksheetId(), questions: store.getAll() });
 });
 
+// T008: PATCH /api/teacher/questions/open-all
+router.patch('/api/teacher/questions/open-all', requireTeacher, (req, res) => {
+  const io = req.app.get('io');
+  const all = store.getAll();
+  let opened = 0;
+  for (const q of all) {
+    if (q.status === 'CLOSED') {
+      try {
+        store.updateStatus(q.questionNumber, 'OPEN');
+        if (io) io.emit('question:open', { questionNumber: q.questionNumber });
+        opened++;
+      } catch {
+        // 跳過無法開放的題目
+      }
+    }
+  }
+  res.json({ ok: true, opened });
+});
+
 // T023: PATCH /api/teacher/questions/:questionNumber/open
 router.patch('/api/teacher/questions/:questionNumber/open', requireTeacher, (req, res) => {
   const q = store.get(req.params.questionNumber);

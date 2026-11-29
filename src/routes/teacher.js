@@ -32,6 +32,10 @@ router.get('/teacher/console', requireTeacher, (req, res) => {
   return res.sendFile(path.join(__dirname, '../../public/teacher/console.html'));
 });
 
+router.get('/teacher/question/:questionNumber', requireTeacher, (req, res) => {
+  return res.sendFile(path.join(__dirname, '../../public/teacher/question.html'));
+});
+
 router.post('/api/teacher/logout', requireTeacher, async (req, res) => {
   return logout(req, res);
 });

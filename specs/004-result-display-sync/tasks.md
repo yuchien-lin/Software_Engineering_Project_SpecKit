@@ -15,11 +15,11 @@
 
 **Purpose**: 新增模組骨架，確保後續各 Story 可獨立進行。
 
-- [ ] T001 在 `src/routes/settle.js` 建立 Express Router 骨架（`module.exports = router`），暫無路由實作
-- [ ] T002 [P] 在 `src/store/activityPhase.js` 建立模組骨架，匯出 `isSettling / setSettling / markPublished / getPublished / reset`，初始值：`_isSettling = false`，`_published = new Set()`
-- [ ] T003 [P] 在 `src/services/answersBatchService.js` 建立模組骨架，匯出 `start(qn, io) / stop(qn) / stopAll()`，內部維護 `Map<questionNumber, {timer, lastAdjudicatedCount}>`
-- [ ] T004 [P] 在 `public/teacher/question.html` 建立 HTML 骨架（`<title>`、空的 `<body>`，socket.io 用戶端 script 的載入方式與 `public/student/questions.html` 相同）
-- [ ] T005 在 `src/server.js` 將 settleRouter 掛載：`app.use(settleRouter)` — 與 `src/routes/questions.js` 的路由相同的方式掛載（`app.use`），放在現有路由掛載處
+- [x] T001 在 `src/routes/settle.js` 建立 Express Router 骨架（`module.exports = router`），暫無路由實作
+- [x] T002 [P] 在 `src/store/activityPhase.js` 建立模組骨架，匯出 `isSettling / setSettling / markPublished / getPublished / reset`，初始值：`_isSettling = false`，`_published = new Set()`
+- [x] T003 [P] 在 `src/services/answersBatchService.js` 建立模組骨架，匯出 `start(qn, io) / stop(qn) / stopAll()`，內部維護 `Map<questionNumber, {timer, lastAdjudicatedCount}>`
+- [x] T004 [P] 在 `public/teacher/question.html` 建立 HTML 骨架（`<title>`、空的 `<body>`，socket.io 用戶端 script 的載入方式與 `public/student/questions.html` 相同）
+- [x] T005 在 `src/server.js` 將 settleRouter 掛載：`app.use(settleRouter)` — 與 `src/routes/questions.js` 的路由相同的方式掛載（`app.use`），放在現有路由掛載處
 
 **Checkpoint**: 骨架完成，`npm start` 無報錯，現有測試全部通過
 
@@ -31,8 +31,8 @@
 
 **⚠️ CRITICAL**: 完成後才可進行 US2、US3
 
-- [ ] T006 修改 `src/server.js`：在 `io.use()` 的現有學生拒絕邏輯之前新增教師分支（`if (s.role === 'teacher') { socket.data.role = 'teacher'; socket.data.sessionId = req.sessionID; return next(); }`）
-- [ ] T007 修改 `src/server.js`：在 `io.on('connection')` 現有學生邏輯之前新增教師分支（`if (socket.data.role === 'teacher') { socket.join('teacher:room'); return; }`）
+- [x] T006 修改 `src/server.js`：在 `io.use()` 的現有學生拒絕邏輯之前新增教師分支（`if (s.role === 'teacher') { socket.data.role = 'teacher'; socket.data.sessionId = req.sessionID; return next(); }`）
+- [x] T007 修改 `src/server.js`：在 `io.on('connection')` 現有學生邏輯之前新增教師分支（`if (socket.data.role === 'teacher') { socket.join('teacher:room'); return; }`）
 
 **驗證**: 以教師帳號在瀏覽器開啟頁面，Socket.IO 連線不再被拒絕（可在 DevTools Network 確認 `upgrade` 成功）；學生連線與踢除邏輯不受影響
 
@@ -48,15 +48,15 @@
 
 ### Tests for User Story 1
 
-- [ ] T032 [P] [US1] 在 `test/openAll.test.js` 實作測試：只有 CLOSED 題目變 OPEN、`opened` 數量正確、無 CLOSED 時回 `opened: 0`；學生身分呼叫回 403
-- [ ] T033 [P] [US1] 在 `test/pages.test.js` 補測試：`GET /teacher/question/:qn` 學生身分回 403、未登入 302 導向 `/teacher/login`、教師回 200（FR-015a）
+- [x] T032 [P] [US1] 在 `test/openAll.test.js` 實作測試：只有 CLOSED 題目變 OPEN、`opened` 數量正確、無 CLOSED 時回 `opened: 0`；學生身分呼叫回 403
+- [x] T033 [P] [US1] 在 `test/pages.test.js` 補測試：`GET /teacher/question/:qn` 學生身分回 403、未登入 302 導向 `/teacher/login`、教師回 200（FR-015a）
 
 ### Implementation for User Story 1
 
-- [ ] T008 [P] [US1] 在 `src/routes/questions.js` 新增 `PATCH /api/teacher/questions/open-all`：只對 `status === 'CLOSED'` 的題目呼叫 `updateStatus`，逐題廣播 `question:open`，回傳 `{ ok: true, opened: N }`；無 CLOSED 題目時 `opened: 0`，仍回 200
-- [ ] T009 [P] [US1] 在 `src/routes/teacher.js` 新增 `GET /teacher/question/:questionNumber`：套用 `requireTeacher`，回傳 `public/teacher/question.html`；學生→403，未登入→302 `/teacher/login`，session 過期→302 `/teacher/login?expired=1`
-- [ ] T010 [US1] 修改 `public/teacher/console.html`：在每一題列表項目加入「查看」按鈕，點擊後導向 `/teacher/question/:qn`；新增「全部開放」按鈕，點擊後呼叫 `PATCH /api/teacher/questions/open-all`，依回應更新各題狀態顯示
-- [ ] T011 [US1] 修改 `public/teacher/console.html`：加入「結算」按鈕骨架（呼叫待 US3 實作；本 task 只建立按鈕，可暫 disabled）
+- [x] T008 [P] [US1] 在 `src/routes/questions.js` 新增 `PATCH /api/teacher/questions/open-all`：只對 `status === 'CLOSED'` 的題目呼叫 `updateStatus`，逐題廣播 `question:open`，回傳 `{ ok: true, opened: N }`；無 CLOSED 題目時 `opened: 0`，仍回 200
+- [x] T009 [P] [US1] 在 `src/routes/teacher.js` 新增 `GET /teacher/question/:questionNumber`：套用 `requireTeacher`，回傳 `public/teacher/question.html`；學生→403，未登入→302 `/teacher/login`，session 過期→302 `/teacher/login?expired=1`
+- [x] T010 [US1] 修改 `public/teacher/console.html`：在每一題列表項目加入「查看」按鈕，點擊後導向 `/teacher/question/:qn`；新增「全部開放」按鈕，點擊後呼叫 `PATCH /api/teacher/questions/open-all`，依回應更新各題狀態顯示
+- [x] T011 [US1] 修改 `public/teacher/console.html`：加入「結算」按鈕骨架（呼叫待 US3 實作；本 task 只建立按鈕，可暫 disabled）
 
 **Checkpoint**: US1 可獨立測試 — 控制台可全部開放、可導向題目詳細頁、非教師帳號無法存取
 

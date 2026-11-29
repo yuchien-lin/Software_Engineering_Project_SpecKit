@@ -63,6 +63,10 @@
     <div class="section" id="questions-section">
       <h2>題目列表</h2>
       <div id="questions-error" class="error-msg" style="display:none"></div>
+      <div style="margin-bottom:.75rem;display:flex;gap:.5rem;">
+        <button type="button" id="open-all-btn" style="background:#2563eb;color:#fff;border:none;padding:.4rem 1rem;border-radius:4px;cursor:pointer;font-size:.9rem;">全部開放</button>
+        <button type="button" id="settle-btn" disabled style="background:#9ca3af;color:#fff;border:none;padding:.4rem 1rem;border-radius:4px;cursor:not-allowed;font-size:.9rem;">結算</button>
+      </div>
       <ul class="question-list" id="questions-list"></ul>
     </div>
   </main>
@@ -106,8 +110,13 @@
         finishBtn.disabled = q.status !== 'OPEN';
         finishBtn.addEventListener('click', () => patchQuestion(q.questionNumber, 'finish'));
 
+        const viewBtn = document.createElement('button');
+        viewBtn.textContent = '查看';
+        viewBtn.addEventListener('click', () => { location.href = `/teacher/question/${q.questionNumber}`; });
+
         li.appendChild(openBtn);
         li.appendChild(finishBtn);
+        li.appendChild(viewBtn);
         list.appendChild(li);
       }
     }
@@ -227,6 +236,21 @@
         }
       } catch {
         showError('url-error', '匯入失敗，請稍後再試');
+      }
+    });
+
+    document.getElementById('open-all-btn').addEventListener('click', async () => {
+      showError('questions-error', '');
+      try {
+        const res = await fetch('/api/teacher/questions/open-all', { method: 'PATCH' });
+        const data = await res.json();
+        if (redirectIfExpired(res.status, data)) return;
+        if (!data.ok) {
+          showError('questions-error', data.error || '操作失敗');
+        }
+        await loadQuestions();
+      } catch {
+        showError('questions-error', '操作失敗，請稍後再試');
       }
     });
 
