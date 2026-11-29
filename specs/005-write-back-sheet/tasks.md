@@ -101,14 +101,14 @@
 
 **Independent Test**: `node --test test/worksheetParser.test.js`，驗證佔位符解析、表頭回歸、FR-025 錯誤。
 
-- [ ] T015 [US6] 在 `src/services/worksheetParser.js` 新增 `findPlaceholders(values)`：在原始儲存格值（尚未 expandMerges 的二維陣列）中掃描，每個值先 `.trim()` 再比對 `/^q(\d+)(?:-(\d+))?$/i`；回傳 `Map<string, { rowIndex, columnIndex }>`，key 為小寫正規化佔位符；同一 key 出現兩次拋出 `Error('學習單格式錯誤：佔位符 [q1] 重複出現')`（以實際佔位符代入）；同一題號同時有單題與小題拋出 `Error('學習單格式錯誤：第 N 題同時有單題（qN）與小題（qN-1）佔位符')`（以實際題號代入）
-- [ ] T016 [US6] 在 `src/services/worksheetParser.js` 新增 `parseByPlaceholders(placeholders)`：依佔位符產生 `Question[]`，`questionNumber` 為題號數字字串（如 `'1'`），`subLabel` 為 `''`（單題 `q1`）或 `'(1)'`（小題 `q1-1`）；題目依題號數字遞增排序，同一題小題依小題號遞增排序；`answerCells[].rowIndex` 和 `answerCells[].columnIndex` 均為 0-based
-- [ ] T026 [US6] 讀取 `src/routes/questions.js` 的匯入錯誤處理邏輯，確認 `worksheetParser` 拋出的解析錯誤訊息（如 FR-025 的「學習單格式錯誤：…」）會原樣顯示在控制台回應中；若目前的 catch 區塊對解析錯誤換成固定文字，修改為使用 `err.message`（只限解析錯誤，Google 連線錯誤的現有訊息不受影響）
-- [ ] T017 [US6] 修改 `src/services/worksheetParser.js` 的 `parseWorksheet`：在 `spreadsheets.values.get` 取得 values 後、`expandMerges` 之前呼叫 `findPlaceholders(values)`；有任何佔位符 → `parseByPlaceholders(placeholders)` 並直接回傳；無佔位符 → 繼續現有 `expandMerges → findHeaderRow → parseQuestions` 流程（現有行為不變）；更新 `module.exports`（新增 `findPlaceholders`、`parseByPlaceholders`）
-- [ ] T018 [P] [US6] 修改 `test/worksheetParser.test.js`，新增 `findPlaceholders` 測試：找到 q1/q2、找到 q1-1/q1-2、q1 重複 → throw、q1 與 q1-1 同時存在 → throw、無佔位符 → 空 Map、大小寫混用（Q1）視為 q1、前後空白去除後識別
-- [ ] T019 [P] [US6] 修改 `test/worksheetParser.test.js`，新增 `parseByPlaceholders` 測試：單題輸出格式（`questionNumber:'1'`、`subLabel:''`）、題組輸出格式（`subLabel:'(1)'`）、題號數字排序、小題號數字排序
-- [ ] T027 [P] [US6] 修改 `test/worksheetParser.test.js`，新增 `parseWorksheet` 整合測試（傳入假 sheetsClient，模擬 `spreadsheets.values.get` 與 `spreadsheets.get` 回傳）：有佔位符時回傳佔位符解析結果、不走表頭路徑；沒有佔位符時結果與原本表頭模式相同；儲存格內容為「請回答 q1」（含其他字元）不算佔位符；合併範圍只有左上角有 `q1` 時（其餘儲存格為空）只算一次
-- [ ] T028 [P] [US6] 在 `test/worksheetParser.test.js`（或獨立測試檔）新增匯入 API 整合測試：以 `require.cache` 替換 googleapis（或 sheetsService 的 client），讓 `spreadsheets.values.get` 回傳含兩個 `q1` 的 values，worksheetParser 執行真實邏輯拋出錯誤；測試 `POST /api/teacher/import` 的回應含「學習單格式錯誤：佔位符 [q1] 重複出現」。**不得 mock worksheetParser 或 parseWorksheet**
+- [x] T015 [US6] 在 `src/services/worksheetParser.js` 新增 `findPlaceholders(values)`：在原始儲存格值（尚未 expandMerges 的二維陣列）中掃描，每個值先 `.trim()` 再比對 `/^q(\d+)(?:-(\d+))?$/i`；回傳 `Map<string, { rowIndex, columnIndex }>`，key 為小寫正規化佔位符；同一 key 出現兩次拋出 `Error('學習單格式錯誤：佔位符 [q1] 重複出現')`（以實際佔位符代入）；同一題號同時有單題與小題拋出 `Error('學習單格式錯誤：第 N 題同時有單題（qN）與小題（qN-1）佔位符')`（以實際題號代入）
+- [x] T016 [US6] 在 `src/services/worksheetParser.js` 新增 `parseByPlaceholders(placeholders)`：依佔位符產生 `Question[]`，`questionNumber` 為題號數字字串（如 `'1'`），`subLabel` 為 `''`（單題 `q1`）或 `'(1)'`（小題 `q1-1`）；題目依題號數字遞增排序，同一題小題依小題號遞增排序；`answerCells[].rowIndex` 和 `answerCells[].columnIndex` 均為 0-based
+- [x] T026 [US6] 讀取 `src/routes/questions.js` 的匯入錯誤處理邏輯，確認 `worksheetParser` 拋出的解析錯誤訊息（如 FR-025 的「學習單格式錯誤：…」）會原樣顯示在控制台回應中；若目前的 catch 區塊對解析錯誤換成固定文字，修改為使用 `err.message`（只限解析錯誤，Google 連線錯誤的現有訊息不受影響）
+- [x] T017 [US6] 修改 `src/services/worksheetParser.js` 的 `parseWorksheet`：在 `spreadsheets.values.get` 取得 values 後、`expandMerges` 之前呼叫 `findPlaceholders(values)`；有任何佔位符 → `parseByPlaceholders(placeholders)` 並直接回傳；無佔位符 → 繼續現有 `expandMerges → findHeaderRow → parseQuestions` 流程（現有行為不變）；更新 `module.exports`（新增 `findPlaceholders`、`parseByPlaceholders`）
+- [x] T018 [P] [US6] 修改 `test/worksheetParser.test.js`，新增 `findPlaceholders` 測試：找到 q1/q2、找到 q1-1/q1-2、q1 重複 → throw、q1 與 q1-1 同時存在 → throw、無佔位符 → 空 Map、大小寫混用（Q1）視為 q1、前後空白去除後識別
+- [x] T019 [P] [US6] 修改 `test/worksheetParser.test.js`，新增 `parseByPlaceholders` 測試：單題輸出格式（`questionNumber:'1'`、`subLabel:''`）、題組輸出格式（`subLabel:'(1)'`）、題號數字排序、小題號數字排序
+- [x] T027 [P] [US6] 修改 `test/worksheetParser.test.js`，新增 `parseWorksheet` 整合測試（傳入假 sheetsClient，模擬 `spreadsheets.values.get` 與 `spreadsheets.get` 回傳）：有佔位符時回傳佔位符解析結果、不走表頭路徑；沒有佔位符時結果與原本表頭模式相同；儲存格內容為「請回答 q1」（含其他字元）不算佔位符；合併範圍只有左上角有 `q1` 時（其餘儲存格為空）只算一次
+- [x] T028 [P] [US6] 在 `test/worksheetParser.test.js`（或獨立測試檔）新增匯入 API 整合測試：以 `require.cache` 替換 googleapis（或 sheetsService 的 client），讓 `spreadsheets.values.get` 回傳含兩個 `q1` 的 values，worksheetParser 執行真實邏輯拋出錯誤；測試 `POST /api/teacher/import` 的回應含「學習單格式錯誤：佔位符 [q1] 重複出現」。**不得 mock worksheetParser 或 parseWorksheet**
 
 **Checkpoint**: US6 通過，佔位符匯入與表頭回歸均驗證完成，`npm test` 全部通過。
 
