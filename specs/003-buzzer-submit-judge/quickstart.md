@@ -197,8 +197,11 @@ node src/server.js
 node --test test/stress.test.js
 ```
 
+**說明**：測試在程序內啟動伺服器（隨機埠），先讓 100 位不同學號的學生各自透過 `POST /api/student/login` 取得 Session Cookie，接著以 `Promise.all` 同時呼叫 `POST /api/student/answers` 送出約 290 個 Unicode 字元的答案，測試結束後關閉伺服器。
+
 **預期結果**：
-- 100 位學生在 3 秒內全部送出約 290 字的長答案
+- 100 位學生全部收到 `result: "RECEIVED"` 回覆
+- 從第一筆送出到全部收到回覆在 3 秒內完成
 - 流水號 1 到 100，無重複、無遺漏
 - 答案依流水號順序排列（前 100 筆流水號完全遞增）
 - 測試 `PASS`

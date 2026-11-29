@@ -119,7 +119,7 @@
 - [x] T020 [P] [US6] 建立 `test/answersStore.test.js`：測試 `save` 後 `findFirst` 回傳第一筆；測試 `getRanking` 依 `adjudicatedAt` 升冪排序，同值時 `serialNumber` 升冪；測試 `isDuplicate = true` 的答案不出現在 `getRanking` 結果；測試 `getAllByQuestion({ excludeDuplicates: true })` 排除重複筆
 - [x] T021 [P] [US6] 建立 `test/submitQueue.test.js`：測試 `enqueue`/`dequeueAll` FIFO 順序；測試 `processAll` 第一次出現的 `studentId:questionNumber` 組合不標記 `isDuplicate`；測試第二次相同組合標記 `answer.isDuplicate = true` 且不加入排名；測試 `adjudicatedAt === receivedAtHr + 0n`
 - [x] T022 [P] [US6] 建立 `test/submitApi.test.js`：以 session mock（假 `studentId`、假 `group`）模擬端對端收件流程；測試題目開放中：回 `{ ok: true, result: 'RECEIVED' }`；測試題目已截止：回 `{ ok: false, result: 'FINISHED' }`；測試格式錯誤（空白、超 300 字）：回 `{ ok: false, result: 'INVALID', reason }`；測試 Session 過期：回 401 JSON；環境變數使用假值
-- [x] T023 [P] [US6] 建立 `test/stress.test.js`：程序內模擬 100 位學生在 3 秒內各送出 ~290 個 Unicode 字元的答案；驗證流水號 1–100 全部存在（無遺漏）、無重複、依遞增排列（SC-002）；環境變數使用假值，不連接 Google 服務（FR-026）
+- [x] T023 [P] [US6] 建立 `test/stress.test.js`：在測試中啟動伺服器（port 0 隨機埠），先讓 100 位不同學號的學生各自透過 `POST /api/student/login` 取得 Session Cookie，接著以 `Promise.all` 同時透過 `POST /api/student/answers` 送出約 290 個 Unicode 字元的答案；驗證 100 筆全部回覆 RECEIVED、從第一筆到全部收到回覆在 3 秒內、關題處理佇列後流水號 1–100 無遺漏無重複依遞增排列（SC-002，FR-026）；環境變數使用假值，不連接 Google 服務；測試結束後關閉伺服器（T039 改寫後的正確描述）
 - [x] T026 [P] [US6] 建立 `test/rankingModule.test.js`：測試呼叫 `updateProvisionalRanking(questionNumber)`（空函式）後，`getProvisionalFirst()` 即時計算出正確的暫定第一名；測試 `getProvisionalFirst()` 在加入非重複筆後回傳正確結果；測試 `finalizeRanking(questionNumber)` 後 `getFinalFirst(questionNumber)` 回傳正確 `studentId` 與 `group`；測試佇列為空（無任何答案）時 `finalizeRanking()` 不拋出例外且 `getFinalFirst()` 回傳 `null`；環境變數使用假值
 
 **Checkpoint**: US6 完整可驗證——所有測試 PASS，壓力測試流水號驗證通過。
@@ -188,6 +188,20 @@
 - [x] T036 修正以下文件（僅改文件，不改程式與圖表）：(1) `data-model.md`：RankingModule 補上 `updateProvisionalRanking(questionNumber): void`（空函式，QueueProcessor 呼叫，暫定第一名由 `getProvisionalFirst()` 即時計算）；`SubmitQueue.getPendingCount()` 說明改為「目前未被呼叫」；(2) `contracts/http-routes.md`：學生頁面路由改為程式實際做法（`src/routes/student.js` 提供並套用 `requireStudent`）；(3) `contracts/socketio-events.md`：`question:open` 作答頁行為改為「不監聽，不打斷」；`question:finish` 傳送中行為改為實際行為（尚未收到伺服器回覆時先顯示「已截止」，之後收到回覆再依回覆顯示）；`session:expired` 改為直接導向不使用 alert；(4) `quickstart.md`：情境 E-2 預期結果更新；「人工驗證排序一致性」更新為以整合測試驗證；(5) `plan.md`：test/ 清單補 `rankingModule.test.js` 與 `rankingIntegration.test.js`；(6) `research.md`：決策 7 `inputValidator` 改為 `answerValidator`；決策 1 標題刪除「（F-09）」
 - [x] T037 補正以下文件（僅改文件，不改程式與圖表）：(1) `contracts/socketio-events.md`：「沿用事件」標題改為「沿用事件（001 已定義，003 修正前端處理與斷線條件）」；`disconnect` 列說明改為：學生關閉分頁或換頁；只有 `socketsStore` 中記錄的仍是此 socket 時，才更新 `connectionStatus = 'offline'` 並刪除紀錄（T033）；(2) `tasks.md` T026：「測試 `updateProvisionalRanking(questionNumber)` 在每次加入非重複筆後更新暫定第一名」改為「測試呼叫 `updateProvisionalRanking(questionNumber)`（空函式）後，`getProvisionalFirst()` 即時計算出正確的暫定第一名」；(3) `tasks.md` T025：打勾並補上走查結果備注
 - [x] T038 補正以下文件（僅改文件，不改程式與圖表）：(1) `spec.md` Key Entities：Question 刪除「開始時間、停止時間」（程式未記錄）；Answer 的判定結果改為「只儲存已送出（RECEIVED）的答案；已截止與無效直接回覆，不儲存」；(2) `data-model.md` Answer 的 `result` 欄位說明補上：AnswerStore 只會存入 `'RECEIVED'`；`'FINISHED'` 與 `'INVALID'` 只作為回覆，不存入；(3) `quickstart.md` 情境 H、I 開頭各補一行：AnswerStore 內容與 `getFinalFirst()` 結果無法從畫面觀察，以整合測試 `test/rankingIntegration.test.js`（T030）驗證；畫面確認待 004 完成後補做；(4) `plan.md`「修改原始碼」清單補上 T033–T035 修改的檔案
+
+## 修正：壓力測試改經 HTTP 路由
+
+**原因**: 人工檢查發現 `test/stress.test.js` 直接呼叫 store 模組，未經 HTTP 路由，與 spec FR-026、research.md 決策 7、quickstart.md 情境 K、tasks.md T023 描述不符。
+
+- [x] T039 改寫 `test/stress.test.js`：在測試中啟動伺服器（port 0 隨機埠）；以 Promise.all 讓 100 位不同學號的學生先各自透過 `POST /api/student/login` 取得 Session Cookie，接著同時透過 `POST /api/student/answers` 送出約 290 個 Unicode 字元的答案；驗證：100 筆全部回覆 RECEIVED、從第一筆送出到全部收到回覆在 3 秒內、關題處理佇列後流水號 1–100 無遺漏無重複依遞增排列；測試結束後關閉伺服器；同步更新 spec.md FR-026、research.md 決策 7、quickstart.md 情境 K、tasks.md T023 說明
+- [x] T040 在 `test/stress.test.js` 補上兩項順序驗證（原有驗證保留）：(1) `answersStore.getAllByQuestion('Q1', {})` 不排序直接取出時，流水號已依 1 到 100 遞增（Node.js 單執行緒保證插入順序 = 處理順序 = 流水號遞增順序）；(2) `answersStore.getRanking('Q1')` 依 `adjudicatedAt` 排序的結果與流水號遞增順序一致，且 `rankingModule.getFinalFirst('Q1').serialNumber === 1`
+- [x] T041 補正以下文件（僅改文件）：(1) `plan.md` 第 25 行「壓力測試為程序內模擬」改為「壓力測試在測試程序內啟動伺服器，讓 100 位學生透過 HTTP 路由同時送出」；(2) `tasks.md` Notes「壓力測試（T023）為程序內模擬，不影響生產資料」改為「壓力測試（T023）在測試程序內啟動伺服器並透過 HTTP 路由同時送出，使用假的環境變數與記憶體資料，不影響正式資料」
+
+## 修正：測試不得依賴真實 .env
+
+**原因**: `test/pages.test.js` 與 `test/teacherAuth.test.js` 在沒有 `.env` 的乾淨環境下，因 `src/config.js` 找不到 `GOOGLE_SERVICE_ACCOUNT_KEY_PATH`、`GOOGLE_DRIVE_FOLDER_ID` 而整個測試檔失敗（`process.exit(1)`）。這兩個測試只設定了 3 個環境變數，缺少 002 新增的兩個 GOOGLE 假值；其他測試（`teacherLogout.test.js`、`studentAuth.test.js` 等）不載入 `src/config.js`，不受影響。
+
+- [x] T042 在 `test/pages.test.js` 與 `test/teacherAuth.test.js` 載入任何模組前補上 `process.env.GOOGLE_SERVICE_ACCOUNT_KEY_PATH = './credentials/fake.json'` 與 `process.env.GOOGLE_DRIVE_FOLDER_ID = 'fake-folder-id'`（與 `test/stress.test.js` 相同），確保在沒有 `.env` 的環境下也能通過；已確認其他所有測試檔中，只有這兩個確實載入 `src/config.js`（`pages.test.js` 透過 `src/server`，`teacherAuth.test.js` 透過 `src/services/teacherAuth`）且缺少 GOOGLE 假值
 
 ---
 
@@ -302,5 +316,5 @@
 - [Story] 標籤對應 spec.md 使用者故事，便於追蹤
 - 修改既有檔案（questions.js、waiting.html）時注意不破壞 001/002 現有功能
 - 測試中環境變數均使用假值（`GOOGLE_SERVICE_ACCOUNT_KEY_PATH=fake`），不連接 Google 服務
-- 壓力測試（T023）為程序內模擬，不影響生產資料
+- 壓力測試（T023）在測試程序內啟動伺服器並透過 HTTP 路由同時送出，使用假的環境變數與記憶體資料，不影響正式資料
 - Constitution 原則 7：所有 UI 文字、錯誤訊息、程式碼註解一律使用繁體中文

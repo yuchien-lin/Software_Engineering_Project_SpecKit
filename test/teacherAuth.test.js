@@ -2,6 +2,8 @@
 process.env.TEACHER_ACCOUNT = 'TEST_ACCOUNT';
 process.env.TEACHER_PASSWORD = 'TEST_PASSWORD';
 process.env.SESSION_SECRET = 'TEST_SESSION_SECRET';
+process.env.GOOGLE_SERVICE_ACCOUNT_KEY_PATH = './credentials/fake.json';
+process.env.GOOGLE_DRIVE_FOLDER_ID = 'fake-folder-id';
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');

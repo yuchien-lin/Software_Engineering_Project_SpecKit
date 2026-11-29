@@ -22,7 +22,7 @@
 
 **儲存**: 伺服器記憶體（`Map`）；`answersStore`、`submitQueue`、`serialGenerator` 均為記憶體模組
 
-**測試**: `node:test`（Node.js 內建）；壓力測試為程序內模擬，不連接真實 Google 服務
+**測試**: `node:test`（Node.js 內建）；壓力測試在測試程序內啟動伺服器，讓 100 位學生透過 HTTP 路由同時送出，不連接真實 Google 服務
 
 **目標平台**: localhost:3000（單機開發環境）
 

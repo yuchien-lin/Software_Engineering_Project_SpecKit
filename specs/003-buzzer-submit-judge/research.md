@@ -122,7 +122,7 @@
 **決策**：
 - 所有單元測試使用 `node:test` + 假值環境變數，不連接真實 Google 服務
 - `questionsStore`、`answersStore`、`serialGenerator`、`submitQueue`、`answerValidator` 各有獨立單元測試
-- 壓力測試以 `node:test` 撰寫，模擬 100 位學生在 3 秒內送出約 290 字的答案；以程序內模擬（直接呼叫 submit handler），驗證流水號不重複、無遺漏、順序正確
+- 壓力測試以 `node:test` 撰寫，模擬 100 位學生在 3 秒內同時透過 HTTP 路由（`POST /api/student/answers`）送出約 290 字的答案；以 `Promise.all` 並行送出、`before` 鉤子啟動伺服器（隨機埠）並讓 100 位學生各自登入取得 Session Cookie，驗證流水號不重複、無遺漏、順序正確
 
 ---
 
