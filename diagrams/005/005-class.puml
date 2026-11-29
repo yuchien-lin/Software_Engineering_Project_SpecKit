@@ -39,6 +39,7 @@ class AnswerCell {
 
 class Answer {
   studentId : string
+  group : string
   questionNumber : string
   content : AnswerContent
   adjudicatedAt : bigint
