@@ -1,4 +1,64 @@
 const SUB_LABEL_RE = /^[(（]\d+[)）]$/;
+const PLACEHOLDER_RE = /^q(\d+)(?:-(\d+))?$/i;
+
+// T015: 掃描原始 values（未 expandMerges）找佔位符
+function findPlaceholders(values) {
+  const map = new Map();
+  for (let r = 0; r < values.length; r++) {
+    const row = values[r] ?? [];
+    for (let c = 0; c < row.length; c++) {
+      const val = String(row[c] ?? '').trim();
+      const m = PLACEHOLDER_RE.exec(val);
+      if (!m) continue;
+      const key = val.toLowerCase();
+      const qNum = m[1];
+      const subNum = m[2];
+
+      if (map.has(key)) {
+        throw new Error(`學習單格式錯誤：佔位符 [${key}] 重複出現`);
+      }
+      if (subNum) {
+        if (map.has(`q${qNum}`)) {
+          throw new Error(`學習單格式錯誤：第 ${qNum} 題同時有單題（q${qNum}）與小題（q${qNum}-1）佔位符`);
+        }
+      } else {
+        for (const existingKey of map.keys()) {
+          const em = PLACEHOLDER_RE.exec(existingKey);
+          if (em && em[1] === qNum && em[2]) {
+            throw new Error(`學習單格式錯誤：第 ${qNum} 題同時有單題（q${qNum}）與小題（q${qNum}-1）佔位符`);
+          }
+        }
+      }
+      map.set(key, { rowIndex: r, columnIndex: c });
+    }
+  }
+  return map;
+}
+
+// T016: 依佔位符產生 Question[]
+function parseByPlaceholders(placeholders) {
+  const questionMap = new Map();
+  for (const [key, { rowIndex, columnIndex }] of placeholders) {
+    const m = PLACEHOLDER_RE.exec(key);
+    if (!m) continue;
+    const qNum = m[1];
+    const subNum = m[2];
+    const subLabel = subNum ? `(${subNum})` : '';
+    if (!questionMap.has(qNum)) {
+      questionMap.set(qNum, { questionNumber: qNum, answerCells: [] });
+    }
+    questionMap.get(qNum).answerCells.push({ rowIndex, columnIndex, subLabel });
+  }
+  const sorted = Array.from(questionMap.values()).sort((a, b) => Number(a.questionNumber) - Number(b.questionNumber));
+  for (const q of sorted) {
+    q.answerCells.sort((a, b) => {
+      const aNum = a.subLabel ? parseInt(a.subLabel.replace(/\D/g, ''), 10) : 0;
+      const bNum = b.subLabel ? parseInt(b.subLabel.replace(/\D/g, ''), 10) : 0;
+      return aNum - bNum;
+    });
+  }
+  return sorted;
+}
 
 // T008: 展開合併儲存格
 function expandMerges(values, merges) {
@@ -112,9 +172,14 @@ async function parseWorksheet({ spreadsheetId, sheetsClient }) {
   const sheet = (metaRes.data.sheets ?? [])[0] ?? {};
   const merges = (sheet.merges ?? []).map((m) => m.gridRange ?? m);
 
+  const placeholders = findPlaceholders(values);
+  if (placeholders.size > 0) {
+    return parseByPlaceholders(placeholders);
+  }
+
   const grid = expandMerges(values, merges);
   const { headerRow, qNumCol, answerStartCol } = findHeaderRow(grid);
   return parseQuestions(grid, headerRow, qNumCol, answerStartCol);
 }
 
-module.exports = { expandMerges, findHeaderRow, parseQuestions, parseWorksheet };
+module.exports = { expandMerges, findHeaderRow, parseQuestions, parseWorksheet, findPlaceholders, parseByPlaceholders };
