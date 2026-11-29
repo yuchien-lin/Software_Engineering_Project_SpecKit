@@ -218,6 +218,12 @@ Phase 1 → 2 → 3 → 7（佔位符，P2 高優先）→ 4 → 5 → 6 → 8 �
 
 ---
 
+## Phase 10: Convergence
+
+- [x] T032 在 `diagrams/005/005-class.puml` 的 `Answer` 類別補上 `group : string` 欄位，並執行 plantuml 重新產生 PNG，使圖表與 `writeBackService.js:29` 使用的 `firstAnswer.group` 保持一致 per Constitution 原則 6 (partial)
+
+---
+
 ## Notes
 
 - `[P]` 任務 = 不同檔案、無依賴，可平行執行
