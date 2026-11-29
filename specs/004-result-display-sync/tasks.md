@@ -19,7 +19,7 @@
 - [ ] T002 [P] 在 `src/store/activityPhase.js` 建立模組骨架，匯出 `isSettling / setSettling / markPublished / getPublished / reset`，初始值：`_isSettling = false`，`_published = new Set()`
 - [ ] T003 [P] 在 `src/services/answersBatchService.js` 建立模組骨架，匯出 `start(qn, io) / stop(qn) / stopAll()`，內部維護 `Map<questionNumber, {timer, lastAdjudicatedCount}>`
 - [ ] T004 [P] 在 `public/teacher/question.html` 建立 HTML 骨架（`<title>`、空的 `<body>`，socket.io 用戶端 script 的載入方式與 `public/student/questions.html` 相同）
-- [ ] T005 在 `src/server.js` 將 settleRouter 掛載：`app.use(settleRouter)` — 在現有路由之後、`io.use()` 之前
+- [ ] T005 在 `src/server.js` 將 settleRouter 掛載：`app.use(settleRouter)` — 與 `src/routes/questions.js` 的路由相同的方式掛載（`app.use`），放在現有路由掛載處
 
 **Checkpoint**: 骨架完成，`npm start` 無報錯，現有測試全部通過
 
@@ -77,9 +77,9 @@
 ### Implementation for User Story 2
 
 - [ ] T012 [US2] 在 `src/routes/questions.js` 新增 `GET /api/teacher/questions/:questionNumber/answers`：套用 `requireTeacher`；`qn` 不存在→404；使用 `getAllByQuestion(qn, { excludeDuplicates: true })` 並只列出 `adjudicatedAt !== null` 的回答；`adjudicatedAtMs = Number(adjudicatedAt / 1_000_000n)`；OPEN 時用 `rankingModule.getProvisionalFirst`（`firstConfirmed: false`），FINISHED 時用 `rankingModule.getFinalFirst`（`firstConfirmed: true`）；若題目 OPEN 則呼叫 `answersBatchService.start(qn, io)`；回傳格式依 `contracts/http-routes.md`
-- [ ] T013 [US2] 實作 `src/services/answersBatchService.js`：`start(qn, io)` — 若計時器已存在則跳過；建立 `setInterval` 300 ms；每次觸發比較「已有判定時間的回答筆數（`adjudicatedAt !== null` 的筆數）」與 `lastAdjudicatedCount`，有新增才推送 `io.to('teacher:room').emit('answers:batch', payload)`，payload 格式依 `contracts/socketio-events.md`；`timer.unref()`；`stop(qn)` 清除計時器；`stopAll()` 清除所有計時器
+- [ ] T013 [US2] 實作 `src/services/answersBatchService.js`：`start(qn, io)` — 若計時器已存在則跳過；建立 `setInterval` 300 ms（300 ms 為 spec FR-009 規定 0.2～0.5 秒範圍內的選定值）；每次觸發比較「已有判定時間的回答筆數（`adjudicatedAt !== null` 的筆數）」與 `lastAdjudicatedCount`，有新增才推送 `io.to('teacher:room').emit('answers:batch', payload)`，payload 格式依 `contracts/socketio-events.md`；`timer.unref()`；`stop(qn)` 清除計時器；`stopAll()` 清除所有計時器
 - [ ] T014 [US2] 修改 `src/routes/questions.js` 中 `PATCH /:questionNumber/finish` 路由：在現有 `updateStatus → io.emit('question:finish') → submitQueue.processAll() → finalizeRanking(qn)` 序列完成後，新增 `answersBatchService.stop(qn)` 呼叫
-- [ ] T015 [US2] 實作 `public/teacher/question.html`：頁面載入時從 URL 解析題號，呼叫 `GET /api/teacher/questions/:qn/answers` 取得初始資料；渲染回答列表（rank、studentId、group、entries、adjudicatedAtMs）及 first/firstConfirmed 標示；監聽 `answers:batch`（題號相符）→ 更新列表；監聽 `question:finish`（題號相符）→ 重新呼叫 GET API 取得 `firstConfirmed: true` 並更新「第一名」標示；介面文字使用繁體中文；API 回 403 且訊息含「過期」時，比照 `public/teacher/console.html` 的 `redirectIfExpired` 導向 `/teacher/login?expired=1`
+- [ ] T015 [US2] 實作 `public/teacher/question.html`：頁面載入時從 URL 解析題號，呼叫 `GET /api/teacher/questions/:qn/answers` 取得初始資料；渲染回答列表（rank、studentId、group、entries、adjudicatedAtMs）及 first/firstConfirmed 標示；監聽 `answers:batch`（題號相符）→ 更新列表；監聽 `question:finish`（題號相符）→ 重新呼叫 GET API 取得 `firstConfirmed: true` 並更新「第一名」標示；介面文字使用繁體中文；API 回 403 且訊息含「過期」時，比照 `public/teacher/console.html` 的 `redirectIfExpired` 導向 `/teacher/login?expired=1`；時序說明：PATCH .../finish 與結算的 updateStatus → io.emit('question:finish') → submitQueue.processAll() → finalizeRanking(qn) 在同一次同步執行中完成（processAll 為同步函式），教師頁收到 question:finish 後發出的 GET 請求一定在 finalizeRanking 完成之後處理，不需要延遲
 
 **Checkpoint**: US2 可獨立測試 — 教師詳細頁批次更新，學生不收到 answers:batch
 
@@ -124,7 +124,7 @@
 
 - [ ] T025 [P] [US4] 修改 `public/student/answer.html`：每次輸入欄位變動時，以 `localStorage` key `draft:{studentId}:{questionNumber}` 儲存答案陣列（JSON）；頁面載入時若 key 存在且題目狀態為 OPEN 且 `studentStatus === 'NOT_ANSWERED'` 則回填；POST 成功（`result: 'RECEIVED'`）後清除 key；收到 `question:finish`（題號相符）後清除 key；localStorage 操作以 try/catch 靜默降級（FR-019）
 - [ ] T026 [P] [US4] 修改 `public/teacher/console.html`：頁面載入時呼叫 `GET /api/teacher/questions`，以回應中的 `worksheetId` 自動選回下拉選單對應選項（FR-020）
-- [ ] T027 [US4] 確認 `public/student/questions.html`：頁面載入時呼叫 `GET /api/student/questions`，若回應含 `publishedResults` 則立即渲染結算結果（FR-018 全量快照）——US3 的 T024 若已實作此邏輯則本 task 標記為確認並補充邊界案例測試即可
+- [ ] T027 [US4] 修改 `public/student/questions.html`：頁面載入與重新連線時呼叫 `GET /api/student/questions`，若回應含 `publishedResults`，在同一畫面渲染已公布的結果（FR-018）；與 T024 的 `settle:published` 共用同一個渲染函式
 
 **Checkpoint**: US4 可獨立測試 — 草稿保留、控制台還原、結算結果還原均通過
 
@@ -135,11 +135,11 @@
 **Purpose**: 安全、樣式、一致性收尾
 
 - [ ] T028 [P] 確認所有介面文字（按鈕 label、錯誤提示、狀態標示）為繁體中文（原則 7）；逐一核查新增的 HTML 頁面與 JSON 錯誤訊息
-- [ ] T029 [P] 確認錯誤訊息不含堆疊追蹤或內部欄位名（原則 2）；`settle.js` 錯誤處理不回傳 `err.stack`
+- [ ] T029 [P] 確認錯誤訊息不含堆疊追蹤或內部欄位名（原則 2）；`settle.js` 錯誤處理不回傳 `err.stack`；並逐一確認所有 `/api/teacher/` 路由（含新增的 `open-all`、`/:qn/answers`、`settle`）都套用 `requireTeacher`（SC-006）
 - [ ] T030 執行 `npm test` 確認現有測試與新增測試全部通過；回報通過數量與失敗原因
 - [ ] T031 [P] 依 `specs/004-result-display-sync/quickstart.md` 逐場景手動驗證（場景 1–7）；記錄各場景通過/失敗
 - [ ] T035 圖表一致性檢查（constitution 原則 1）：逐一比對 `diagrams/004/` 三張圖與實作後的程式（函式名稱、API 路徑、Socket.IO 事件、呼叫順序），不一致處更新對應 `.puml`；類別圖的 `Answer` 補上 `group` 欄位；執行 `java -jar plantuml.jar "./diagrams/004/*.puml"` 重新產生 PNG
-- [ ] T036 建立 `specs/004-result-display-sync/verification.md`，格式比照 `specs/003-buzzer-submit-judge/verification.md`：自動測試結果（逐檔數量與總數）、人工驗證結果（quickstart 場景 1–7）、問題與修正紀錄、SpecKit 流程紀錄、已知限制
+- [ ] T036 建立 `specs/004-result-display-sync/verification.md`，格式比照 `specs/003-buzzer-submit-judge/verification.md`：自動測試結果（逐檔數量與總數）、人工驗證結果（quickstart 場景 1–7）、問題與修正紀錄、SpecKit 流程紀錄、已知限制；SC-004 引用 003 的 `test/stress.test.js`（100 人同時送出）結果；SC-003 以人工驗證記錄
 
 ---
 
