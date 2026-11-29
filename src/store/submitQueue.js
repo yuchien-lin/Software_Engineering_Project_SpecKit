@@ -31,4 +31,9 @@ function processAll() {
   }
 }
 
-module.exports = { enqueue, dequeueAll, getPendingCount, processAll };
+function reset() {
+  _queue.splice(0);
+  _processedSet.clear();
+}
+
+module.exports = { enqueue, dequeueAll, getPendingCount, processAll, reset };

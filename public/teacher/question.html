@@ -4,8 +4,135 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>題目詳細頁</title>
+  <style>
+    body { font-family: sans-serif; margin: 0; background: #f5f5f5; }
+    header { background: #2563eb; color: #fff; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; }
+    header h1 { margin: 0; font-size: 1.3rem; }
+    main { padding: 2rem; }
+    .section { background: #fff; border-radius: 8px; padding: 1.5rem; margin-bottom: 1.5rem; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+    .section h2 { margin: 0 0 1rem; font-size: 1.1rem; }
+    .first-box { padding: .75rem 1rem; background: #fef9c3; border: 1px solid #fde047; border-radius: 6px; margin-bottom: 1rem; font-weight: bold; }
+    .answer-table { width: 100%; border-collapse: collapse; }
+    .answer-table th, .answer-table td { padding: .5rem .75rem; border: 1px solid #e5e7eb; text-align: left; font-size: .9rem; }
+    .answer-table th { background: #f9fafb; font-weight: 600; }
+    .error-msg { color: #dc2626; margin: .5rem 0; }
+    a.back-link { color: #2563eb; text-decoration: none; font-size: .9rem; }
+    a.back-link:hover { text-decoration: underline; }
+  </style>
 </head>
 <body>
+  <header>
+    <h1 id="page-title">題目詳細頁</h1>
+    <a href="/teacher/console" class="back-link" style="color:#fff;">← 返回控制台</a>
+  </header>
+  <main>
+    <div class="section">
+      <h2>第一名</h2>
+      <div id="first-box" class="first-box" style="display:none"></div>
+      <p id="no-first-msg" style="color:#64748b;">尚無有效回答</p>
+    </div>
+    <div class="section">
+      <h2>回答列表</h2>
+      <div id="error-msg" class="error-msg" style="display:none"></div>
+      <table class="answer-table">
+        <thead>
+          <tr><th>名次</th><th>學號</th><th>組別</th><th>答案</th><th>判定時間（ms）</th></tr>
+        </thead>
+        <tbody id="answer-tbody"></tbody>
+      </table>
+      <p id="empty-msg" style="color:#64748b;margin-top:.75rem;">尚無回答</p>
+    </div>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    function redirectIfExpired(status, data) {
+      if (status === 403 && data && data.error && data.error.includes('過期')) {
+        location.href = '/teacher/login?expired=1';
+        return true;
+      }
+      return false;
+    }
+
+    const params = new URLSearchParams(location.search);
+    const pathParts = location.pathname.split('/');
+    const questionNumber = pathParts[pathParts.length - 1];
+
+    document.getElementById('page-title').textContent = `第 ${questionNumber} 題詳細頁`;
+
+    function renderFirst(first, firstConfirmed) {
+      const box = document.getElementById('first-box');
+      const noMsg = document.getElementById('no-first-msg');
+      if (first) {
+        box.style.display = '';
+        noMsg.style.display = 'none';
+        const label = firstConfirmed ? '第一名' : '暫定第一名';
+        box.textContent = `${label}：學號 ${first.studentId}　組別 ${first.group}`;
+      } else {
+        box.style.display = 'none';
+        noMsg.style.display = '';
+        noMsg.textContent = '尚無有效回答';
+      }
+    }
+
+    function renderAnswers(answers) {
+      const tbody = document.getElementById('answer-tbody');
+      const emptyMsg = document.getElementById('empty-msg');
+      tbody.innerHTML = '';
+      if (!answers || answers.length === 0) {
+        emptyMsg.style.display = '';
+        return;
+      }
+      emptyMsg.style.display = 'none';
+      for (const a of answers) {
+        const tr = document.createElement('tr');
+        const entriesText = a.entries.map(e => (e.subLabel ? `${e.subLabel} ${e.text}` : e.text)).join('；');
+        [a.rank, a.studentId, a.group, entriesText, a.adjudicatedAtMs].forEach(val => {
+          const td = document.createElement('td');
+          td.textContent = val;
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      }
+    }
+
+    async function loadAnswers() {
+      try {
+        const res = await fetch(`/api/teacher/questions/${questionNumber}/answers`);
+        const data = await res.json();
+        if (redirectIfExpired(res.status, data)) return;
+        if (!data.ok) {
+          document.getElementById('error-msg').textContent = data.error || '載入失敗';
+          document.getElementById('error-msg').style.display = '';
+          return;
+        }
+        renderFirst(data.first, data.firstConfirmed);
+        renderAnswers(data.answers);
+      } catch {
+        document.getElementById('error-msg').textContent = '載入失敗，請稍後再試';
+        document.getElementById('error-msg').style.display = '';
+      }
+    }
+
+    loadAnswers();
+
+    const socket = io();
+
+    socket.on('answers:batch', (payload) => {
+      if (String(payload.questionNumber) !== String(questionNumber)) return;
+      renderFirst(payload.first, payload.firstConfirmed);
+      renderAnswers(payload.answers);
+    });
+
+    socket.on('question:open', (payload) => {
+      if (String(payload.questionNumber) !== String(questionNumber)) return;
+      loadAnswers();
+    });
+
+    socket.on('question:finish', (payload) => {
+      if (String(payload.questionNumber) !== String(questionNumber)) return;
+      loadAnswers();
+    });
+  </script>
 </body>
-<script src="/socket.io/socket.io.js"></script>
 </html>

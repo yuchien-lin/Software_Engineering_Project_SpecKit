@@ -9,6 +9,8 @@ const answersStore = require('../store/answers');
 const serial = require('../store/serial');
 const answerValidator = require('../services/answerValidator');
 const submitQueue = require('../store/submitQueue');
+const activityPhase = require('../store/activityPhase');
+const rankingModule = require('../store/ranking');
 
 const router = express.Router();
 
@@ -66,6 +68,8 @@ router.post('/api/student/login', async (req, res) => {
 // GET /api/student/questions（T010）
 router.get('/api/student/questions', requireStudentApi, (req, res) => {
   const studentId = req.session.userId;
+  const student = studentsStore.get(studentId);
+  const studentGroup = student ? student.group : null;
   const questions = questionsStore.getAll();
   const result = questions.map((q) => {
     const answer = answersStore.findFirst(q.questionNumber, studentId);
@@ -76,7 +80,19 @@ router.get('/api/student/questions', requireStudentApi, (req, res) => {
       studentStatus: answer ? 'SUBMITTED' : 'NOT_ANSWERED',
     };
   });
-  return res.json({ ok: true, questions: result });
+  const responseData = { ok: true, questions: result };
+  const publishedQns = activityPhase.getPublished();
+  if (publishedQns.length > 0) {
+    responseData.publishedResults = publishedQns.map(qn => {
+      const first = rankingModule.getFinalFirst(qn);
+      return {
+        questionNumber: qn,
+        first: first ? { studentId: first.studentId, group: first.group } : null,
+        myGroupWon: first !== null && first.group === studentGroup,
+      };
+    });
+  }
+  return res.json(responseData);
 });
 
 // POST /api/student/answers（T012）

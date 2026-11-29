@@ -21,4 +21,8 @@ function getFinalFirst(questionNumber) {
   return _finalResults.get(questionNumber) || null;
 }
 
-module.exports = { getProvisionalFirst, updateProvisionalRanking, finalizeRanking, getFinalFirst };
+function clear() {
+  _finalResults.clear();
+}
+
+module.exports = { getProvisionalFirst, updateProvisionalRanking, finalizeRanking, getFinalFirst, clear };

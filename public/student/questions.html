@@ -14,6 +14,11 @@
     .question-btn.can-answer:hover { background: #bbf7d0; }
     .question-btn:disabled { cursor: not-allowed; opacity: .7; }
     .msg { text-align: center; color: #64748b; margin-top: 1rem; }
+    .results-section { margin-top: 1.5rem; padding-top: 1.5rem; border-top: 2px solid #e5e7eb; }
+    .results-section h2 { margin: 0 0 .75rem; font-size: 1.1rem; color: #1e40af; }
+    .result-item { padding: .5rem .75rem; border-radius: 6px; border: 1px solid #e5e7eb; margin-bottom: .5rem; font-size: .9rem; }
+    .result-item.won { border-color: #86efac; background: #dcfce7; }
+    .result-item.no-first { color: #64748b; }
   </style>
 </head>
 <body>
@@ -21,6 +26,10 @@
     <h1>題目選單</h1>
     <div class="question-list" id="question-list">
       <p class="msg">載入中…</p>
+    </div>
+    <div class="results-section" id="results-section" style="display:none">
+      <h2>結算結果</h2>
+      <div id="results-list"></div>
     </div>
   </div>
 
@@ -59,6 +68,29 @@
       });
     }
 
+    function renderResults(publishedResults) {
+      const section = document.getElementById('results-section');
+      const list = document.getElementById('results-list');
+      if (!publishedResults || publishedResults.length === 0) {
+        section.style.display = 'none';
+        return;
+      }
+      section.style.display = '';
+      list.innerHTML = '';
+      for (const r of publishedResults) {
+        const div = document.createElement('div');
+        div.className = 'result-item';
+        if (!r.first) {
+          div.classList.add('no-first');
+          div.textContent = `第 ${r.questionNumber} 題：沒有第一名`;
+        } else {
+          if (r.myGroupWon) div.classList.add('won');
+          div.textContent = `第 ${r.questionNumber} 題：第一名 ${r.first.studentId}（第 ${r.first.group} 組）${r.myGroupWon ? '　🎉 你的組別搶到！' : ''}`;
+        }
+        list.appendChild(div);
+      }
+    }
+
     function loadQuestions() {
       fetch('/api/student/questions')
         .then((r) => r.json())
@@ -69,6 +101,7 @@
           }
           questionsData = data.questions;
           render(questionsData);
+          if (data.publishedResults) renderResults(data.publishedResults);
         })
         .catch(() => { location.href = '/student/login'; });
     }
@@ -92,6 +125,12 @@
         q.status = 'FINISHED';
         render(questionsData);
       }
+    });
+
+    socket.on('settle:published', ({ results }) => {
+      renderResults(results.map(r => ({ ...r, myGroupWon: false })));
+      // 重新載入以取得正確的 myGroupWon
+      loadQuestions();
     });
 
     socket.on('session:kicked', (data) => {

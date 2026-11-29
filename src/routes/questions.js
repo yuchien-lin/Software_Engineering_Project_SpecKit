@@ -6,6 +6,7 @@ const store = require('../store/questions');
 const config = require('../config');
 const submitQueue = require('../store/submitQueue');
 const rankingModule = require('../store/ranking');
+const answersBatchService = require('../services/answersBatchService');
 
 const router = express.Router();
 
@@ -57,6 +58,19 @@ router.get('/api/teacher/questions', requireTeacher, (req, res) => {
   res.json({ ok: true, worksheetId: store.getWorksheetId(), questions: store.getAll() });
 });
 
+// T012: GET /api/teacher/questions/:questionNumber/answers
+router.get('/api/teacher/questions/:questionNumber/answers', requireTeacher, (req, res) => {
+  const qn = req.params.questionNumber;
+  const q = store.get(qn);
+  if (!q) return res.status(404).json({ ok: false, error: '找不到指定題目' });
+  const { answers, first, firstConfirmed } = answersBatchService.buildAnswerList(qn);
+  if (q.status === 'OPEN') {
+    const io = req.app.get('io');
+    if (io) answersBatchService.start(qn, io);
+  }
+  return res.json({ ok: true, questionNumber: qn, status: q.status, first, firstConfirmed, answers });
+});
+
 // T008: PATCH /api/teacher/questions/open-all
 router.patch('/api/teacher/questions/open-all', requireTeacher, (req, res) => {
   const io = req.app.get('io');
@@ -100,6 +114,7 @@ router.patch('/api/teacher/questions/:questionNumber/finish', requireTeacher, (r
     if (io) io.emit('question:finish', { questionNumber: req.params.questionNumber });
     submitQueue.processAll();
     rankingModule.finalizeRanking(req.params.questionNumber);
+    answersBatchService.stop(req.params.questionNumber);
     res.json({ ok: true, questionNumber: updated.questionNumber, status: updated.status });
   } catch (err) {
     res.status(409).json({ ok: false, error: err.message });

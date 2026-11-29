@@ -1,38 +1,44 @@
+const answersStore = require('../store/answers');
+const rankingModule = require('../store/ranking');
+const questionsStore = require('../store/questions');
+
 const timers = new Map();
+
+function buildAnswerList(qn) {
+  const adjudicated = answersStore.getAdjudicatedRanking(qn);
+  const q = questionsStore.get(qn);
+  const status = q ? q.status : 'OPEN';
+  const first = status === 'FINISHED'
+    ? rankingModule.getFinalFirst(qn)
+    : rankingModule.getProvisionalFirst(qn);
+  const firstConfirmed = status === 'FINISHED';
+  const answers = adjudicated.map((a, i) => ({
+    rank: i + 1,
+    studentId: a.studentId,
+    group: a.group,
+    entries: a.content.entries,
+    adjudicatedAtMs: Number(a.adjudicatedAt / 1_000_000n),
+  }));
+  return {
+    answers,
+    first: first && first.adjudicatedAt !== null ? {
+      studentId: first.studentId,
+      group: first.group,
+      adjudicatedAtMs: Number(first.adjudicatedAt / 1_000_000n),
+    } : null,
+    firstConfirmed,
+  };
+}
 
 function start(qn, io) {
   if (timers.has(qn)) return;
   const state = { lastAdjudicatedCount: 0 };
   const timer = setInterval(() => {
-    const answersStore = require('../store/answers');
-    const rankingModule = require('../store/ranking');
-    const all = answersStore.getAllByQuestion(qn, { excludeDuplicates: true });
-    const adjudicated = all.filter((a) => a.adjudicatedAt !== null);
+    const adjudicated = answersStore.getAdjudicatedRanking(qn);
     if (adjudicated.length > state.lastAdjudicatedCount) {
       state.lastAdjudicatedCount = adjudicated.length;
-      const q = require('../store/questions').get(qn);
-      const status = q ? q.status : 'OPEN';
-      const first = status === 'FINISHED'
-        ? rankingModule.getFinalFirst(qn)
-        : rankingModule.getProvisionalFirst(qn);
-      const firstConfirmed = status === 'FINISHED';
-      const answers = adjudicated.map((a, i) => ({
-        rank: i + 1,
-        studentId: a.studentId,
-        group: a.group,
-        entries: a.entries,
-        adjudicatedAtMs: Number(a.adjudicatedAt / 1_000_000n),
-      }));
-      const payload = {
-        questionNumber: qn,
-        answers,
-        first: first ? {
-          studentId: first.studentId,
-          group: first.group,
-          adjudicatedAtMs: Number(first.adjudicatedAt / 1_000_000n),
-        } : null,
-        firstConfirmed,
-      };
+      const { answers, first, firstConfirmed } = buildAnswerList(qn);
+      const payload = { questionNumber: qn, answers, first, firstConfirmed };
       io.to('teacher:room').emit('answers:batch', payload);
     }
   }, 300);
@@ -55,4 +61,4 @@ function stopAll() {
   timers.clear();
 }
 
-module.exports = { start, stop, stopAll };
+module.exports = { start, stop, stopAll, buildAnswerList };
