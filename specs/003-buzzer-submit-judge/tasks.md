@@ -132,7 +132,7 @@
 
 - [x] T024 執行完整測試套件：`npm test`（確認 package.json 的 test 指令含所有測試檔）；**003 新增測試**（T018–T023、T026、T030）全部 PASS；**同時確認 001、002 原有測試仍通過**（T008/T015 已以 `if (io)` 防呆，002 無 io 設定時開關題路由不出錯）；回報各測試 PASS/FAIL 結果（Constitution 原則 5）
 - [x] T025 依 `specs/003-buzzer-submit-judge/quickstart.md` 人工走過以下情境並確認所有預期結果正確：情境 A（自動跳轉，**計時確認 2 秒內完成**，SC-001）；情境 B（單題送出）；情境 C（題組 + 300 字驗證）；情境 D（關題鎖定）；情境 E（自動重送）；情境 F（重整恢復）；情境 G（Session 過期）；情境 H（重複送出只採第一筆）；情境 I（同組兩人各自送出）；情境 K（壓力測試）；**額外驗證**：學生正在作答頁時教師開放新題目，確認作答頁不跳轉不打斷（FR-003）；**走查結果**：人工走查已完成，全數通過；情境 E 分為 E-1（伺服器無回應）與 E-2（離線）皆通過；情境 G 以暫時縮短 Session 為 2 分鐘測試，通過；情境 H、I 畫面看不到第一名（屬 004），以整合測試 T030 驗證
-- [ ] T027 [P] implement 完成後，逐一比對 `diagrams/003/003-class.puml`、`diagrams/003/003-sequence.puml`、`diagrams/003/003-component.puml` 中的方法名稱、參數、欄位名稱與實際程式碼是否一致；若有不符則更新對應 `.puml` 並重新產生 PNG（Constitution 原則 1）
+- [x] T027 [P] implement 完成後，逐一比對 `diagrams/003/003-class.puml`、`diagrams/003/003-sequence.puml`、`diagrams/003/003-component.puml` 中的方法名稱、參數、欄位名稱與實際程式碼是否一致；若有不符則更新對應 `.puml` 並重新產生 PNG（Constitution 原則 1）
 
 ---
 
@@ -202,6 +202,16 @@
 **原因**: `test/pages.test.js` 與 `test/teacherAuth.test.js` 在沒有 `.env` 的乾淨環境下，因 `src/config.js` 找不到 `GOOGLE_SERVICE_ACCOUNT_KEY_PATH`、`GOOGLE_DRIVE_FOLDER_ID` 而整個測試檔失敗（`process.exit(1)`）。這兩個測試只設定了 3 個環境變數，缺少 002 新增的兩個 GOOGLE 假值；其他測試（`teacherLogout.test.js`、`studentAuth.test.js` 等）不載入 `src/config.js`，不受影響。
 
 - [x] T042 在 `test/pages.test.js` 與 `test/teacherAuth.test.js` 載入任何模組前補上 `process.env.GOOGLE_SERVICE_ACCOUNT_KEY_PATH = './credentials/fake.json'` 與 `process.env.GOOGLE_DRIVE_FOLDER_ID = 'fake-folder-id'`（與 `test/stress.test.js` 相同），確保在沒有 `.env` 的環境下也能通過；已確認其他所有測試檔中，只有這兩個確實載入 `src/config.js`（`pages.test.js` 透過 `src/server`，`teacherAuth.test.js` 透過 `src/services/teacherAuth`）且缺少 GOOGLE 假值
+
+---
+
+## 修正：圖表與程式一致性（人工檢查補正）
+
+**原因**: `diagrams/003/` 三張 `.puml` 中使用了中文代稱、程式中不存在的元件（`答案輸入元件`、`搶答按鈕元件`、`題目狀態訂閱模組`）、不存在的類別（`QuestionStatusSnapshot`、`QuestionStatusItem`）、錯誤的 Socket 推送方式（`socketsStore`）、空函式 `updateProvisionalRanking` 被畫成取排名、自動重送邏輯描述有誤、送出順序與實際程式不符。
+
+- [x] T043 修正 `diagrams/003/003-component.puml`、`003-class.puml`、`003-sequence.puml`：(1) 元件/參與者/類別改用程式實際名稱（`waiting.html`、`questions.html`、`answer.html`、`routes/student.js`、`store/serial.js` 等）；(2) 刪除不存在的前端元件與類別；(3) 題目狀態回傳改為實際格式 `{ ok, questions: [{ questionNumber, status, answerCells: [{ subLabel }], studentStatus }] }`；(4) Socket 推送改為 `req.app.get('io')` → `io.emit`，移除 `socketsStore`；(5) `updateProvisionalRanking` 標示為空函式；(6) 自動重送邏輯改為每次送出起算滿 3 秒重送；(7) 送出順序修正為 `requireStudentApi → 檢查必要欄位（400）→ serial.next() → 時間戳 → get（404）→ isQuestionOpen（FINISHED）→ validate（INVALID）→ 補 subLabel → save → enqueue → RECEIVED → setImmediate(processAll)`；重新產生三張 PNG
+- [x] T044 二次修正三張圖
+- [x] T045 修正 `003-component.puml`：`QueueProcessor --> AnswerStore : dequeueAll() / 標記 isDuplicate` 改為 `QueueProcessor --> AnswerStore : 標記 isDuplicate、設定 adjudicatedAt`（`dequeueAll` 是 `store/submitQueue.js` 本身的函式，不屬於 `AnswerStore` 的呼叫）；重新產生 PNG：(1) 003-class.puml：`SerialGenerator._counter` 改為 `counter`；新增 `answerValidator`（`services/answerValidator.js`，`validate(entries): { ok, reason }`）；補 `SubmitAPI → answerValidator : validate()`、`QueueProcessor → RankingModule : updateProvisionalRanking()`；(2) 003-component.puml：新增 `services/answerValidator.js` 元件與 `POST /api/student/answers → answerValidator` 連線；補 `waiting.html → GET /api/student/questions`（頁面載入時查詢）；(3) 003-sequence.puml：新增 `routes/questions.js` 參與者，教師開題/關題改為「教師 → routes/questions.js → store/questions.js / io.emit / …」；Session 過期回覆補 redirect 說明；新增第八節 Session 過期流程（server.js 每 60 秒掃描 socketsStore、emit session:expired、各學生頁面直接導向、斷線只刪同一 socket、教師 console 每 60 秒輪詢偵測 403 過期）；重新產生三張 PNG
 
 ---
 

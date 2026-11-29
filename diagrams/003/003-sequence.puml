@@ -5,30 +5,28 @@ skinparam defaultFontName "Noto Sans TC"
 
 actor 學生 as Student
 actor 教師 as Teacher
-participant "學生等待畫面\n/ 題目選單頁" as StudentUI
-participant "作答頁" as AnswerPage
+participant "waiting.html\n/ questions.html" as StudentUI
+participant "answer.html" as AnswerPage
 participant "requireStudentApi\n(accessControl.js)" as RequireStudent
-participant "Socket.IO (io)\n+ socketsStore\n(server.js)" as SocketPush
-participant "QuestionStatusAPI" as QSAPI
-participant "SubmitAPI" as SubmitAPI
-participant "SerialGenerator" as SG
-participant "questionsStore\n(沿用 002)" as QStore
-participant "AnswerStore" as AStore
-participant "SubmitQueue" as Queue
-participant "QueueProcessor\n（背景）" as QP
-participant "RankingModule" as Rank
+participant "Socket.IO io\n(server.js, req.app.get('io'))" as SocketPush
+participant "routes/questions.js" as QuestionsRoute
+participant "GET /api/student/questions\n(routes/student.js)" as QSAPI
+participant "POST /api/student/answers\n(routes/student.js)" as SubmitAPI
+participant "store/serial.js" as SG
+participant "store/questions.js" as QStore
+participant "services/answerValidator.js" as Validator
+participant "store/answers.js" as AStore
+participant "store/submitQueue.js" as Queue
+participant "store/submitQueue.js\n（processAll 背景）" as QP
+participant "store/ranking.js" as Rank
 
 == 一、教師開題後學生自動跳轉 ==
 
-note over Teacher, QStore
-  PATCH /api/teacher/questions/:questionNumber/open
-  （questions.js，沿用 002）
-  ⚠ 003 需修改 002：updateStatus 後加入推送邏輯
-end note
-
-Teacher -> QStore : updateStatus(questionNumber, 'OPEN')
-QStore --> Teacher : updated Question
-Teacher -> SocketPush : io 廣播 question:open\n（⚠ 003 在 questions.js 路由新增）
+Teacher -> QuestionsRoute : PATCH .../open
+QuestionsRoute -> QStore : updateStatus(questionNumber, 'OPEN')
+QStore --> QuestionsRoute : updated Question
+QuestionsRoute -> SocketPush : req.app.get('io').emit('question:open', { questionNumber })
+QuestionsRoute --> Teacher : { ok, questionNumber, status }
 SocketPush --> StudentUI : 推送 question:open 事件（含 questionNumber）
 
 alt 學生在等待畫面且尚未進入選單
@@ -41,18 +39,23 @@ end
 
 == 二、題目選單頁初次載入（全量查詢） ==
 
-Student -> QSAPI : GET 全部題目狀態 + 本學生送出狀態
+Student -> QSAPI : GET /api/student/questions
 QSAPI -> QStore : getAll()
 QSAPI -> AStore : findFirst(questionNumber, studentId)（逐題）
-QSAPI --> StudentUI : QuestionStatusSnapshot
+QSAPI --> StudentUI : { ok, questions: [{ questionNumber, status, answerCells: [{ subLabel }], studentStatus }] }\nstudentStatus: 'SUBMITTED' | 'NOT_ANSWERED'
 StudentUI --> Student : 顯示所有題號按鈕（已送出 / 已截止 / 可作答 / 尚未開放）
+
+note over Student, StudentUI
+  waiting.html 頁面載入時也呼叫 GET /api/student/questions
+  若已有題目開放或截止，自動跳轉至 questions.html
+end note
 
 == 三、學生進入作答頁並送出答案 ==
 
 Student -> AnswerPage : 點擊「可作答」題目按鈕
-AnswerPage -> QSAPI : GET 該題狀態（確認仍開放且本學生未送出）
+AnswerPage -> QSAPI : GET /api/student/questions（確認仍開放且本學生未送出）
 alt 題目仍開放且未送出
-  QSAPI --> AnswerPage : status: 'OPEN', studentAnswerResult: null
+  QSAPI --> AnswerPage : { ..., status: 'OPEN', studentStatus: 'NOT_ANSWERED' }
   AnswerPage --> Student : 顯示作答頁（題號 + 輸入框，依 AnswerCell.subLabel 標示）
   Student -> AnswerPage : 填寫答案
   Student -> AnswerPage : 點擊「搶答！」
@@ -61,53 +64,68 @@ alt 題目仍開放且未送出
     AnswerPage --> Student : 顯示繁體中文錯誤訊息
   else 前端驗證通過
     AnswerPage --> Student : 立即鎖定輸入框與按鈕，顯示「傳送中」
-    AnswerPage -> SubmitAPI : POST 答案（session, questionNumber, content）
+    AnswerPage -> SubmitAPI : POST /api/student/answers\n（session, questionNumber, content）
 
-    == 四、伺服器收件（流水號 → isQuestionOpen → 格式驗證） ==
+    == 四、伺服器收件（requireStudentApi → 檢查欄位 → serial.next() → get → isOpen → validate → save → enqueue） ==
 
     SubmitAPI -> RequireStudent : requireStudentApi 驗證 Session
-    alt Session 無效或過期
-      RequireStudent --> AnswerPage : 401 JSON { ok: false, error: '...', redirect: '/student/login...' }
-      AnswerPage --> Student : 顯示錯誤訊息並導向學生登入頁
+    alt Session 無效
+      RequireStudent --> AnswerPage : 401 JSON { ok: false, error: '請先登入', redirect: '/student/login' }
+      AnswerPage --> Student : 依 redirect 導向 /student/login
+    else Session 過期
+      RequireStudent --> AnswerPage : 401 JSON { ok: false, error: '登入已過期，請重新登入', redirect: '/student/login?expired=1' }
+      AnswerPage --> Student : 依 redirect 導向 /student/login?expired=1\n（登入頁顯示「登入已過期，請重新登入」）
     else Session 有效
+      SubmitAPI -> SubmitAPI : 檢查必要欄位 questionNumber、content.entries\n→ 缺少：回覆 400
       SubmitAPI -> SG : next()（原子遞增，取全域唯一 serialNumber）
       SG --> SubmitAPI : serialNumber (number)
       SubmitAPI -> SubmitAPI : receivedAtHr = process.hrtime.bigint()\nreceivedAt = Date.now()（毫秒）
-      SubmitAPI -> QStore : isQuestionOpen(questionNumber)
-      alt 題目已截止
-        SubmitAPI --> AnswerPage : { result: "FINISHED" }
-        AnswerPage --> Student : 顯示「已截止」
-      else 題目開放中
-        SubmitAPI -> SubmitAPI : 後端格式驗證\n（每個 entry.text 非空 + ≤ 300 Unicode 字元）
-        alt 格式不符
-          SubmitAPI --> AnswerPage : { result: "INVALID", reason }
-          note right of SubmitAPI : 格式不符時不存入 AnswerStore\n也不排入 SubmitQueue
-          AnswerPage --> Student : 顯示「未計入：[原因]」（不開放重新作答）
-        else 格式合法
-          SubmitAPI -> AStore : save(answer)\n（含 receivedAt + serialNumber）
-          SubmitAPI -> Queue : enqueue(answer)
-          SubmitAPI --> AnswerPage : { result: "RECEIVED" }
-          AnswerPage --> Student : 顯示「已送出」
+      SubmitAPI -> QStore : get(questionNumber)
+      alt 題目不存在
+        SubmitAPI --> AnswerPage : 404
+      else 題目存在
+        SubmitAPI -> QStore : isQuestionOpen(questionNumber)
+        alt 題目已截止
+          SubmitAPI --> AnswerPage : { result: "FINISHED" }
+          AnswerPage --> Student : 顯示「已截止」
+        else 題目開放中
+          SubmitAPI -> Validator : validate(entries)
+          alt 格式不符
+            Validator --> SubmitAPI : { ok: false, reason }
+            SubmitAPI --> AnswerPage : { result: "INVALID", reason }
+            note right of SubmitAPI : 格式不符時不存入 AnswerStore\n也不排入 SubmitQueue
+            AnswerPage --> Student : 顯示「未計入：[原因]」（不開放重新作答）
+          else 格式合法
+            Validator --> SubmitAPI : { ok: true }
+            SubmitAPI -> SubmitAPI : 補 subLabel（依 answerCells[i].subLabel）
+            SubmitAPI -> AStore : save(answer)\n（含 receivedAt + serialNumber）
+            SubmitAPI -> Queue : enqueue(answer)
+            SubmitAPI --> AnswerPage : { ok: true, result: "RECEIVED" }
+            AnswerPage --> Student : 顯示「已送出」
+            SubmitAPI -> QP : setImmediate(() => processAll())
+          end
         end
       end
     end
   end
 else 題目已截止（進入作答頁時查詢）
-  QSAPI --> AnswerPage : status: 'FINISHED'
+  QSAPI --> AnswerPage : { ..., status: 'FINISHED' }
   AnswerPage --> Student : 顯示「已截止」（輸入框鎖定）
 end
 
 == 五、自動重送（未收到回覆時） ==
 
 note over AnswerPage, SubmitAPI
-  送出後 3 秒內未收到任何回覆時觸發
-  間隔 3 秒，最多重送 3 次
+  送出起算，計時 3 秒：
+  - 3 秒內未收到回覆（逾時）：立即重送
+  - 立刻收到連線失敗：等滿 3 秒後重送（delay = max(0, 3000 - elapsed)）
+  最多重送 3 次
 end note
 
 AnswerPage -> SubmitAPI : 重送（同 session, questionNumber, content）
 note right of SubmitAPI
   重送進入一般收件流程（同第四節）
-  SerialGenerator 會取新的 serialNumber
+  serial.next() 會取新的 serialNumber
   所有有效答案（含重送）均儲存至 AnswerStore 並入佇列
   QueueProcessor 以 _processedSet 追蹤已計入排名的
   studentId+questionNumber 組合，只採 serialNumber
@@ -122,17 +140,23 @@ else 第 3 次重送後仍無回覆
   AnswerPage --> Student : 顯示「連線中斷，請重新整理頁面」\n（輸入框答案內容保留，不清空）
 end
 
-== 六、背景依流水號順序處理（QueueProcessor） ==
+note over AnswerPage, SocketPush
+  傳送中收到 question:finish：先顯示「已截止」
+  待伺服器回覆後依回覆結果更新（RECEIVED / FINISHED / INVALID）
+end note
 
-QP -> Queue : dequeueAll()（依 serialNumber 遞增）
+== 六、背景依流水號順序處理（submitQueue.processAll） ==
+
+QP -> Queue : dequeueAll()（依 serialNumber 遞增排序後逐筆處理）
 loop 逐筆處理
   QP -> QP : 檢查 _processedSet 是否含 studentId:questionNumber
   alt 首次出現（_processedSet 中不存在）
     QP -> QP : _processedSet.add("studentId:questionNumber")
     QP -> AStore : adjudicatedAt = receivedAtHr + 0n（延遲固定為 0）
-    QP -> Rank : updateProvisionalRanking(questionNumber)
-    Rank -> AStore : getRanking(questionNumber)\n（依 adjudicatedAt 升冪，相同時 serialNumber 小者優先）
-    Rank --> QP : 暫定第一名（studentId + group）
+    QP -> Rank : updateProvisionalRanking()（空函式）
+    note right of QP
+      暫定第一名由 getProvisionalFirst() 呼叫 getRanking() 即時計算
+    end note
   else 重複（_processedSet 中已存在）
     QP -> AStore : answer.isDuplicate = true
     note right of QP : 此筆已存於 AnswerStore 但不計入排名\n（同學生同題已有更早的第一筆）\n後續子功能以 getAllByQuestion({ excludeDuplicates: true })\n排除重複筆，同一學生同一題只出現一次
@@ -141,36 +165,24 @@ end
 
 == 七、教師關題後確定最終第一名 ==
 
-note over Teacher, QStore
-  PATCH /api/teacher/questions/:questionNumber/finish
-  （questions.js，沿用 002）
-  ⚠ 003 需修改 002：updateStatus 後加入推送邏輯
-end note
-
-Teacher -> QStore : updateStatus(questionNumber, 'FINISHED')
-QStore --> Teacher : updated Question
-Teacher -> SocketPush : io 廣播 question:finish\n（⚠ 003 在 questions.js 路由新增）
+Teacher -> QuestionsRoute : PATCH .../finish
+QuestionsRoute -> QStore : updateStatus(questionNumber, 'FINISHED')
+QStore --> QuestionsRoute : updated Question
+QuestionsRoute -> SocketPush : req.app.get('io').emit('question:finish', { questionNumber })
 SocketPush --> AnswerPage : 若學生在作答頁尚未送出
 AnswerPage --> Student : 立即顯示「已截止」，鎖定輸入框與按鈕
 SocketPush --> StudentUI : 更新題目選單按鈕為「已截止」
-
-note over SubmitAPI : 教師停止後新收到的答案\nquestionsStore.isQuestionOpen() 回傳 false\n直接回覆 { result: "FINISHED" }，不入佇列
-
-note over Teacher, Rank
-  關題路由（同步）：processAll → finalizeRanking
-  不論佇列是否有剩餘答案，均執行 finalizeRanking
-end note
-
-Teacher -> QP : processAll()（排空佇列中剩餘答案）
+QuestionsRoute -> QP : processAll()（排空佇列中剩餘答案）
 loop 逐筆處理（若佇列非空）
   QP -> Queue : dequeueAll()
   QP -> QP : _processedSet 去重邏輯（同第六節）
-  QP -> Rank : updateProvisionalRanking(questionNumber)
+  QP -> Rank : updateProvisionalRanking()（空函式，同第六節）
 end
-
-Teacher -> Rank : finalizeRanking(questionNumber)\n（佇列為空時也執行）
+QuestionsRoute -> Rank : finalizeRanking(questionNumber)\n（佇列為空時也執行）
 Rank -> AStore : getRanking(questionNumber)（最終排序）
 Rank -> Rank : 將第一名存入 _finalResults（key = questionNumber）
+QuestionsRoute --> Teacher : { ok, questionNumber, status }
+
 note right of Rank
   第一名記錄 studentId 與 group
   成績算給該組
@@ -179,6 +191,33 @@ note right of Rank
   即可查詢最終第一名，不需讀取 AnswerStore
   查詢所有回答：getAllByQuestion({ excludeDuplicates: true })
   確保同一學生同一題只出現一次
+end note
+
+note over SubmitAPI : 教師停止後新收到的答案\nquestionsStore.isQuestionOpen() 回傳 false\n直接回覆 { result: "FINISHED" }，不入佇列
+
+== 八、Session 過期流程（T033–T035） ==
+
+note over SocketPush, Student
+  server.js 每 60 秒執行一次：
+  掃描 socketsStore 中所有已連線 Socket
+  對 Session 已過期的學生推播 session:expired 後斷線
+end note
+
+SocketPush -> Student : socket.emit('session:expired', { reason: '登入已過期，請重新登入' })\nsocket.disconnect(true)
+note right of Student : waiting.html / questions.html / answer.html\n收到 session:expired → 直接 location.href = '/student/login?expired=1'\n（不使用 alert）
+
+note over SocketPush
+  斷線處理（socket 'disconnect' 事件）：
+  只有 socketsStore 中記錄的仍是此 socket 才刪除
+  避免換頁時舊 socket 較晚斷線蓋掉新頁面的記錄
+end note
+
+note over Teacher
+  public/teacher/console.html
+  每 60 秒呼叫 GET /api/teacher/questions
+  收到 HTTP 403 且 data.error 含「過期」
+  → location.href = '/teacher/login?expired=1'
+  所有 API 呼叫（開題、關題等）均套用相同處理
 end note
 
 @enduml
