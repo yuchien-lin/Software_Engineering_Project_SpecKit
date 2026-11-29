@@ -1,0 +1,182 @@
+@startuml 004-class
+skinparam classAttributeIconSize 0
+skinparam defaultFontName "Noto Sans TC"
+skinparam ArrowColor #555555
+skinparam BackgroundColor white
+
+' ── Store 模組 ──────────────────────────────────────────────
+
+class "store/questions" <<module>> {
+  CLOSED : string
+  OPEN : string
+  FINISHED : string
+  --
+  setWorksheet(questions)
+  getAll() : Question[]
+  get(questionNumber) : Question
+  updateStatus(questionNumber, status)
+  hasOpenQuestion() : boolean
+  isQuestionOpen(questionNumber) : boolean
+  getWorksheetId() : string
+  clear()
+}
+
+class "store/answers" <<module>> {
+  --
+  save(answer)
+  findFirst(questionNumber, studentId) : Answer
+  getRanking(questionNumber) : Answer[]
+  getAllByQuestion(questionNumber, opts) : Answer[]
+  getAdjudicatedRanking(questionNumber) : Answer[] <<new>>
+  clear() <<new>>
+}
+
+class "store/ranking" <<module>> {
+  --
+  getProvisionalFirst(questionNumber) : Answer
+  updateProvisionalRanking(questionNumber)
+  finalizeRanking(questionNumber)
+  getFinalFirst(questionNumber) : Answer
+  clear() <<new>>
+}
+
+class "store/submitQueue" <<module>> {
+  --
+  enqueue(answer)
+  dequeueAll() : Answer[]
+  getPendingCount() : number
+  processAll()
+  reset() <<new>>
+}
+
+class "store/serial" <<module>> {
+  --
+  next() : number
+  reset()
+}
+
+class "ActivityPhase <<new>>" <<module>> {
+  --
+  isSettling() : boolean <<new>>
+  setSettling(flag) <<new>>
+  markPublished(questionNumbers) <<new>>
+  getPublished() : string[] <<new>>
+  clearPublished() <<new>>
+  nextRound() <<new>>
+  getRound() : number <<new>>
+  reset() <<test only>> <<new>>
+}
+
+' ── Entity ──────────────────────────────────────────────────
+
+class Question {
+  questionNumber : string
+  status : CLOSED|OPEN|FINISHED
+  answerCells : AnswerCell[]
+}
+
+class Answer {
+  studentId : string
+  questionNumber : string
+  group : number <<new>>
+  content : object
+  serialNumber : number
+  receivedAtHr : bigint
+  adjudicatedAt : bigint
+  isDuplicate : boolean
+}
+
+class AnswerCell {
+  subLabel : string
+}
+
+class "store/students" <<module>> {
+  --
+  get(studentId) : Student
+  set(studentId, record)
+  del(studentId)
+  getAll() : Map
+  clear() <<test only>> <<new>>
+}
+
+class "services/answersBatchService <<new>>" <<module>> {
+  --
+  start(qn, io) <<new>>
+  stop(qn) <<new>>
+  stopAll() <<new>>
+  buildAnswerList(qn) : object <<new>>
+  isRunning(qn) : boolean <<new>>
+}
+
+' ── Route 模組 ──────────────────────────────────────────────
+
+class "routes/questions" <<module>> {
+  --
+  GET /api/teacher/worksheets
+  POST /api/teacher/import
+  GET /api/teacher/questions
+  PATCH /api/teacher/questions/:qn/open
+  PATCH /api/teacher/questions/:qn/finish
+  PATCH /api/teacher/questions/open-all <<new>>
+  GET /api/teacher/questions/:qn/answers <<new>>
+}
+
+class "routes/student" <<module>> {
+  --
+  GET /api/student/questions
+  POST /api/student/answers
+}
+
+class "SettleRoute <<new>>" <<module>> {
+  --
+  POST /api/teacher/settle <<new>>
+}
+
+' ── Middleware ──────────────────────────────────────────────
+
+note "requireTeacher\n────────────────\n非 API → redirect /teacher/login\nAPI → 403\nStudent role → 403\n過期 → redirect/403" as N_Teacher
+
+note "requireStudentApi\n────────────────\n未登入 → 401 + redirect\n過期 → 401 + redirect?expired=1" as N_Student
+
+' ── Frontend ────────────────────────────────────────────────
+
+note "console.html\n────────────────\nstatusLabel: CLOSED→尚未開放\n  OPEN→開放中 FINISHED→已結束\npatchQuestion(qn, 'open'|'finish')\nloadQuestions()\nlisten: answers:batch → 更新該題第一名 <<new>>\nlisten: question:finish → loadQuestions() <<new>>\nlisten: worksheet:imported → loadQuestions() <<new>>" as N_Console
+
+note "QuestionDetailPage <<new>>\n────────────────\nGET /api/teacher/questions/:qn/answers\nlisten: answers:batch <<new>>（教師 room）\nlisten: question:open → loadAnswers() <<new>>\nlisten: question:finish → loadAnswers() <<new>>\nlisten: worksheet:imported → 返回控制台 <<new>>" as N_Detail
+
+note "questions.html\n────────────────\nlisten: question:open\n  question:finish\n  settle:published → loadQuestions() <<new>>\n  worksheet:imported → loadQuestions() <<new>>\n  connect → loadQuestions() <<new>>\n  session:kicked / session:expired" as N_Questions
+
+note "answer.html\n────────────────\n先 GET /api/student/me 取得 studentId <<new>>\n再 GET /api/student/questions\n草稿 key: draft:{round}:{studentId}:{qn} <<new>>\nsendWithRetry(entries, retryCount)\nlockAll()\nlisten: question:finish\nlisten: worksheet:imported → 若 round 不同則離開 <<new>>\nlisten: session:kicked / session:expired" as N_Answer
+
+' ── 關聯 ────────────────────────────────────────────────────
+
+"routes/questions" --> "store/questions"
+"routes/questions" --> "store/answers"
+"routes/questions" --> "store/submitQueue"
+"routes/questions" --> "store/ranking"
+"routes/questions" --> "store/serial"
+"routes/questions" --> "ActivityPhase <<new>>"
+
+"SettleRoute <<new>>" --> "store/questions"
+"SettleRoute <<new>>" --> "store/submitQueue"
+"SettleRoute <<new>>" --> "store/ranking"
+"SettleRoute <<new>>" --> "ActivityPhase <<new>>"
+
+"routes/student" --> "store/questions"
+"routes/student" --> "store/answers"
+"routes/student" --> "store/ranking"
+"routes/student" --> "ActivityPhase <<new>>"
+
+"store/ranking" --> "store/answers"
+"store/submitQueue" --> "store/answers"
+"services/answersBatchService <<new>>" --> "store/answers"
+"services/answersBatchService <<new>>" --> "store/ranking"
+"services/answersBatchService <<new>>" --> "store/questions"
+"routes/questions" --> "services/answersBatchService <<new>>"
+"SettleRoute <<new>>" --> "services/answersBatchService <<new>>"
+"routes/student" --> "store/students"
+
+Question *-- AnswerCell
+Answer --> Question
+
+@enduml

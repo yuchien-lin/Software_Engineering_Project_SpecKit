@@ -136,3 +136,46 @@ test('GET /student/answer 有學生 Session → 200 text/html', async () => {
   assert.strictEqual(status, 200);
   assert.ok(contentType.includes('text/html'), `content-type 應含 text/html，實際：${contentType}`);
 });
+
+// --- T033: 教師詳細頁存取控制 ---
+
+// 輔助：POST 教師登入並取得 Session Cookie
+function postTeacherLogin() {
+  return new Promise((resolve, reject) => {
+    const payload = JSON.stringify({ account: 'TEST_ACCOUNT', password: 'TEST_PASSWORD' });
+    const opts = {
+      hostname: 'localhost',
+      port: httpServer.address().port,
+      path: '/api/teacher/login',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },
+    };
+    const req = http.request(opts, (res) => {
+      res.resume();
+      res.on('end', () =>
+        resolve({ status: res.statusCode, cookie: (res.headers['set-cookie'] || [])[0] || '' })
+      );
+    });
+    req.on('error', reject);
+    req.write(payload);
+    req.end();
+  });
+}
+
+test('GET /teacher/question/:qn 學生身分 → 403', async () => {
+  const { cookie } = await postStudentLogin({ studentId: 'PGTEST03', group: 1 });
+  const { status } = await getWithCookie('/teacher/question/1', cookie);
+  assert.strictEqual(status, 403);
+});
+
+test('GET /teacher/question/:qn 未登入 → 302 導向 /teacher/login', async () => {
+  const { status } = await get('/teacher/question/1');
+  assert.strictEqual(status, 302);
+});
+
+test('GET /teacher/question/:qn 有教師 Session → 200 text/html', async () => {
+  const { cookie } = await postTeacherLogin();
+  const { status, contentType } = await getWithCookie('/teacher/question/1', cookie);
+  assert.strictEqual(status, 200);
+  assert.ok(contentType.includes('text/html'), `content-type 應含 text/html，實際：${contentType}`);
+});

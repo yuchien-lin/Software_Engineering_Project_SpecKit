@@ -17,4 +17,6 @@ function getAll() {
   return students;
 }
 
-module.exports = { get, set, del, getAll };
+function clear() { students.clear(); }
+
+module.exports = { get, set, del, getAll, clear };

@@ -6,6 +6,10 @@ const store = require('../store/questions');
 const config = require('../config');
 const submitQueue = require('../store/submitQueue');
 const rankingModule = require('../store/ranking');
+const answersBatchService = require('../services/answersBatchService');
+const answersStore = require('../store/answers');
+const serial = require('../store/serial');
+const activityPhase = require('../store/activityPhase');
 
 const router = express.Router();
 
@@ -42,7 +46,17 @@ router.post('/api/teacher/import', requireTeacher, async (req, res) => {
     const sheetsClient = createSheetsClient(config.googleKeyPath);
     const questions = await parseWorksheet({ spreadsheetId, sheetsClient });
     store.setWorksheet(spreadsheetId, questions);
-    res.json({ ok: true, questions: store.getAll() });
+    // FR-021：清除上一輪資料並通知所有連線用戶
+    answersBatchService.stopAll();
+    answersStore.clear();
+    rankingModule.clear();
+    submitQueue.reset();
+    serial.reset();
+    activityPhase.clearPublished();
+    activityPhase.nextRound();
+    const io = req.app.get('io');
+    if (io) io.emit('worksheet:imported', { round: activityPhase.getRound() });
+    res.json({ ok: true, round: activityPhase.getRound(), questions: store.getAll() });
   } catch (err) {
     const statusCode = err.status ?? err.code;
     if (statusCode === 403 || statusCode === 404) {
@@ -54,7 +68,44 @@ router.post('/api/teacher/import', requireTeacher, async (req, res) => {
 
 // T017: GET /api/teacher/questions（依賴 store，不依賴 parser）
 router.get('/api/teacher/questions', requireTeacher, (req, res) => {
-  res.json({ ok: true, worksheetId: store.getWorksheetId(), questions: store.getAll() });
+  const questions = store.getAll().map(q => {
+    const { first, firstConfirmed } = answersBatchService.buildAnswerList(q.questionNumber);
+    return { ...q, first, firstConfirmed };
+  });
+  res.json({ ok: true, worksheetId: store.getWorksheetId(), questions });
+});
+
+// T012: GET /api/teacher/questions/:questionNumber/answers
+router.get('/api/teacher/questions/:questionNumber/answers', requireTeacher, (req, res) => {
+  const qn = req.params.questionNumber;
+  const q = store.get(qn);
+  if (!q) return res.status(404).json({ ok: false, error: '找不到指定題目' });
+  const { answers, first, firstConfirmed } = answersBatchService.buildAnswerList(qn);
+  if (q.status === 'OPEN') {
+    const io = req.app.get('io');
+    if (io) answersBatchService.start(qn, io);
+  }
+  return res.json({ ok: true, questionNumber: qn, status: q.status, first, firstConfirmed, answers });
+});
+
+// T008: PATCH /api/teacher/questions/open-all
+router.patch('/api/teacher/questions/open-all', requireTeacher, (req, res) => {
+  const io = req.app.get('io');
+  const all = store.getAll();
+  let opened = 0;
+  for (const q of all) {
+    if (q.status === 'CLOSED') {
+      try {
+        store.updateStatus(q.questionNumber, 'OPEN');
+        if (io) io.emit('question:open', { questionNumber: q.questionNumber });
+        if (io) answersBatchService.start(q.questionNumber, io);
+        opened++;
+      } catch {
+        // 跳過無法開放的題目
+      }
+    }
+  }
+  res.json({ ok: true, opened });
 });
 
 // T023: PATCH /api/teacher/questions/:questionNumber/open
@@ -65,6 +116,7 @@ router.patch('/api/teacher/questions/:questionNumber/open', requireTeacher, (req
     const updated = store.updateStatus(req.params.questionNumber, 'OPEN');
     const io = req.app.get('io');
     if (io) io.emit('question:open', { questionNumber: req.params.questionNumber });
+    if (io) answersBatchService.start(req.params.questionNumber, io);
     res.json({ ok: true, questionNumber: updated.questionNumber, status: updated.status });
   } catch (err) {
     res.status(409).json({ ok: false, error: err.message });
@@ -81,6 +133,7 @@ router.patch('/api/teacher/questions/:questionNumber/finish', requireTeacher, (r
     if (io) io.emit('question:finish', { questionNumber: req.params.questionNumber });
     submitQueue.processAll();
     rankingModule.finalizeRanking(req.params.questionNumber);
+    answersBatchService.stop(req.params.questionNumber);
     res.json({ ok: true, questionNumber: updated.questionNumber, status: updated.status });
   } catch (err) {
     res.status(409).json({ ok: false, error: err.message });
