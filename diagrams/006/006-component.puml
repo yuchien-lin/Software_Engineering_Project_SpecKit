@@ -1,0 +1,171 @@
+@startuml 006-component
+title 組件圖：額外功能（006-extra-features）
+
+skinparam componentStyle rectangle
+skinparam defaultFontName "Noto Sans TC"
+skinparam componentBackgroundColor #FEFEFE
+skinparam componentBorderColor #888888
+skinparam noteBackgroundColor #FFFDE7
+skinparam ArrowColor #555555
+
+' ─── 瀏覽器前端 ───
+package "瀏覽器（前端）" {
+  [teacherConsole] as TC <<教師控制台>>
+  [studentPage] as SP <<學生作答頁>>
+  [resultPage] as RP <<學生結果頁>>
+}
+
+' ─── Express 路由層 ───
+package "路由層（routes/）" {
+  [routes/questions] as RQ <<現有>>
+  note right of RQ : 匯入學習單\n題目開放／停止
+  [routes/settle] as RS <<現有>>
+  [routes/writeBack] as RW <<現有>>
+  note right of RW : 寫回成功後呼叫\nactivityLock.lock()
+  [routes/teacher] as RT <<現有>>
+  note right of RT : 僅教師頁面服務\n不直接操作 store
+  [routes/student] as RST <<現有>>
+  note right of RST : 收件當下計算 delayMs
+  [routes/extras] as RE <<new>>
+  note right of RE : 匯出 CSV、駁回、\n取消駁回、公平搶答設定、\n計分板查詢
+}
+
+' ─── 服務層（services/）───
+package "服務層（services/）" {
+  [answersBatchService] as ABS <<現有>>
+  [writeBackService] as WBS <<現有>>
+  [sheetsService] as SS <<現有>>
+  [worksheetParser] as WP <<現有>>
+  [answerValidator] as AV <<現有>>
+  [inputValidator] as IV <<現有>>
+  [csvExportService] as CSV <<new>>
+  [countdownService] as CDS <<new>>
+  [fairnessService] as FS <<new>>
+  [rejectionService] as REJ <<new>>
+  [scoreService] as SCR <<new>>
+}
+
+' ─── 狀態儲存（store/）───
+package "狀態儲存（store/）" {
+  [store/answers] as SA <<現有>>
+  [store/ranking] as SR <<現有・修改>>
+  note right of SR : getFinalFirst 跳過\n被駁回的回答
+  [store/questions] as SQ <<現有>>
+  [store/submitQueue] as SSQ <<現有>>
+  note right of SSQ : processAll 時\nadjudicatedAt = receivedAtHr\n+ delayMs * 1_000_000n
+  [store/activityPhase] as AP <<現有>>
+  [store/serial] as SER <<現有>>
+  [store/students] as STU <<現有>>
+  [store/countdown] as SCD <<new>>
+  [store/fairness] as SFR <<new>>
+  note right of SFR : 只儲存開關與延遲秒數\n不追蹤組別勝題數
+  [store/groupScore] as SGS <<new>>
+  [store/activityLock] as SAL <<new>>
+  [store/rejections] as SRJ <<new>>
+}
+
+' ─── 中介層 ───
+package "中介層（middleware/）" {
+  [accessControl] as AC <<現有>>
+}
+
+' ─── 外部系統 ───
+database "Google Sheets API" as GS <<外部>>
+
+' ─── 路由連線 ───
+TC --> RQ
+TC --> RS
+TC --> RW
+TC --> RE
+SP --> RST
+RP --> RST
+
+' routes/questions：匯入與題目管理
+RQ --> SQ
+RQ --> ABS
+RQ --> SSQ
+RQ --> SR
+RQ --> SA
+RQ --> SER
+RQ --> AP
+RQ --> WP
+RQ --> SS
+RQ --> CDS
+RQ --> SGS
+RQ --> SRJ
+RQ --> SAL
+
+' routes/settle：結算
+RS --> SQ
+RS --> SSQ
+RS --> SR
+RS --> ABS
+RS --> AP
+RS --> CDS
+RS --> SCR
+
+' routes/writeBack：寫回，成功後鎖定
+RW --> WBS
+RW --> SAL
+
+' routes/teacher：僅頁面服務（無 store 連線）
+RT --> AC
+
+' routes/student：學生作答，收件時計算 delayMs
+RST --> STU
+RST --> SQ
+RST --> SA
+RST --> SER
+RST --> AV
+RST --> IV
+RST --> SSQ
+RST --> AP
+RST --> SR
+RST --> SRJ
+RST --> SFR
+
+' routes/extras：新增 API 端點
+RE --> CSV
+RE --> REJ
+RE --> SCR
+RE --> SFR
+RE --> SGS
+RE --> SAL
+RE --> SR
+RE --> SQ
+RE --> SA
+
+' ─── 服務連線 ───
+ABS --> SA
+ABS --> SR
+ABS --> SQ
+
+WBS --> SQ
+WBS --> SR
+WBS --> SS
+
+CSV --> SA
+CSV --> SQ
+CSV --> SR
+
+CDS --> SCD
+CDS --> SQ
+CDS --> SSQ
+CDS --> SR
+CDS --> ABS
+CDS --> SCR
+
+FS --> SFR
+FS --> SR
+FS --> SRJ
+
+REJ --> SRJ
+REJ --> SCR
+
+SCR --> SGS
+SCR --> SR
+SCR --> AP
+
+SS --> GS
+
+@enduml

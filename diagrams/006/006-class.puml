@@ -1,0 +1,239 @@
+@startuml 006-class
+title 類別圖：額外功能（006-extra-features）
+
+skinparam defaultFontName "Noto Sans TC"
+skinparam classBackgroundColor #FEFEFE
+skinparam classBorderColor #888888
+skinparam noteBackgroundColor #FFFDE7
+skinparam ArrowColor #555555
+
+' ══════════════════════════════
+' 現有模組（以 (existing) 標示）
+' ══════════════════════════════
+
+class "answers\n(store/answers)" as Answers <<現有>> {
+  -_answers : Map<questionNumber, Answer[]>
+  +save(answer) : void
+  +findFirst(questionNumber, studentId) : Answer|null
+  +getRanking(questionNumber) : Answer[]
+  +getAllByQuestion(questionNumber, opts) : Answer[]
+  +getAdjudicatedRanking(questionNumber) : Answer[]
+  +clear() : void
+}
+
+class "ranking\n(store/ranking)" as Ranking <<現有・修改>> {
+  -_finalResults : Map<questionNumber, Answer|null>
+  +getProvisionalFirst(questionNumber) : Answer|null
+  +updateProvisionalRanking(questionNumber) : void
+  +finalizeRanking(questionNumber) : void
+  +getFinalFirst(questionNumber) : Answer|null
+  ..修改..
+  ' getFinalFirst 依 adjudicatedAt、serialNumber 升冪
+  ' 排序後回傳第一筆未被 rejectionsStore 標記的回答
+}
+note right of Ranking : getFinalFirst(qn) 修改：\n查詢 store/rejections，\n跳過已駁回的回答，\n回傳第一筆有效確定第一名
+
+class "questions\n(store/questions)" as Questions <<現有>> {
+  -worksheetId : string|null
+  -questions : Map<questionNumber, Question>
+  +setWorksheet(id, parsedQuestions) : void
+  +getAll() : Question[]
+  +get(questionNumber) : Question|undefined
+  +updateStatus(questionNumber, newStatus) : Question
+  +clear() : void
+  +hasOpenQuestion() : boolean
+  +isQuestionOpen(questionNumber) : boolean
+  +getWorksheetId() : string|null
+}
+
+class "submitQueue\n(store/submitQueue)" as SubmitQueue <<現有・修改>> {
+  -_queue : Answer[]
+  -_processedSet : Set<string>
+  +enqueue(answer) : void
+  +processAll() : void
+  ..修改..
+  ' processAll 中：
+  ' adjudicatedAt = receivedAtHr + BigInt(answer.delayMs) * 1_000_000n
+  +reset() : void
+}
+
+class "activityPhase\n(store/activityPhase)" as ActivityPhase <<現有>> {
+  -_isSettling : boolean
+  -_published : Set<questionNumber>
+  -_round : number
+  +isSettling() : boolean
+  +setSettling(value) : void
+  +markPublished(questionNumbers) : void
+  +getPublished() : questionNumber[]
+  +nextRound() : void
+  +getRound() : number
+  +reset() : void
+}
+
+class "serial\n(store/serial)" as Serial <<現有>> {
+  -counter : number
+  +next() : number
+  +reset() : void
+}
+
+class "answersBatchService\n(services/answersBatchService)" as ABS <<現有>> {
+  -timers : Map<questionNumber, TimerEntry>
+  +start(qn, io) : void
+  +stop(qn) : void
+  +stopAll() : void
+  +buildAnswerList(qn) : AnswerListPayload
+  +isRunning(qn) : boolean
+}
+
+class "writeBackService\n(services/writeBackService)" as WriteBackService <<現有>> {
+  +toCellNotation(rowIndex, columnIndex) : string
+  +buildPayload(publishedQns) : WritePayload
+  +execute(spreadsheetId, entries, client) : Promise<void>
+}
+
+' ══════════════════════════════
+' 新增模組（以 <<new>> 標示）
+' ══════════════════════════════
+
+class "countdown\n(store/countdown)" as Countdown <<new>> {
+  -_timers : Map<questionNumber, CountdownEntry>
+  ' CountdownEntry: { timeLimitSec, startedAtMs, timeoutHandle }
+  +set(questionNumber, timeLimitSec) : void
+  +start(questionNumber, startedAtMs, onExpire) : void
+  +cancel(questionNumber) : void
+  +cancelAll() : void
+  +getRemaining(questionNumber) : number|null
+  +getAll() : CountdownEntry[]
+}
+
+class "fairness\n(store/fairness)" as Fairness <<new>> {
+  -_enabled : boolean
+  -_delayPerWinSec : number
+  +isEnabled() : boolean
+  +setEnabled(value) : void
+  +getDelayPerWinSec() : number
+  +setDelayPerWinSec(sec) : void
+}
+note right of Fairness : 只儲存開關與延遲秒數\n組別勝題數由 ranking + rejections\n在收件當下即時計算，不追蹤計數器
+
+class "groupScore\n(store/groupScore)" as GroupScore <<new>> {
+  -_scores : Map<group, number>
+  +recompute(rankingStore, rejectionsStore) : void
+  +getAll() : GroupScoreEntry[]
+  +clear() : void
+}
+
+class "activityLock\n(store/activityLock)" as ActivityLock <<new>> {
+  -_locked : boolean
+  +isLocked() : boolean
+  +lock() : void
+  +unlock() : void
+}
+
+class "rejections\n(store/rejections)" as Rejections <<new>> {
+  -_rejected : Map<questionNumber, Set<serialNumber>>
+  +reject(questionNumber, serialNumber) : void
+  +restore(questionNumber, serialNumber) : void
+  +isRejected(questionNumber, serialNumber) : boolean
+  +getRejected(questionNumber) : Set<serialNumber>
+  +clear() : void
+}
+
+class "csvExportService\n(services/csvExportService)" as CsvExportService <<new>> {
+  +buildRows(answersStore, questionsStore, rankingStore) : CsvRow[]
+  +toCsvBuffer(rows) : Buffer
+  ' 輸出 UTF-8 BOM；布林欄位用「是」/「否」
+  ' getFinalFirst 已跳過被駁回，isRejected 由 answer.serialNumber 判斷
+  ' 題組答案格式：(1) 答案；(2) 答案
+}
+
+class "countdownService\n(services/countdownService)" as CountdownService <<new>> {
+  +startFor(questionNumber, timeLimitSec, io) : void
+  +cancelFor(questionNumber) : void
+  +cancelAll() : void
+  ' 時間到執行與 finish 路由相同的停止邏輯
+  ' 停止後呼叫 scoreService.recompute(io)
+}
+
+class "fairnessService\n(services/fairnessService)" as FairnessService <<new>> {
+  +calcDelayMs(group, fairnessStore, rankingStore) : number
+  ' 若公平搶答關閉則回傳 0
+  ' 否則計算：符合 group 的確定且未被駁回的第一名數量
+  ' × delayPerWinSec × 1000
+  ' 在 routes/student 收件當下呼叫，結果存入 answer.delayMs
+}
+
+class "rejectionService\n(services/rejectionService)" as RejectionService <<new>> {
+  +reject(questionNumber, serialNumber, io) : void
+  +restore(questionNumber, serialNumber, io) : void
+  ' 操作後呼叫 scoreService.recompute(io)
+  ' 結算後若學生在線則推送更新
+  ' ranking.getFinalFirst 自動反映新的有效第一名
+}
+
+class "scoreService\n(services/scoreService)" as ScoreService <<new>> {
+  +recompute(io) : void
+  ' 依「已確定且未被駁回的第一名」重算所有題
+  ' → groupScore.recompute(rankingStore, rejectionsStore)
+  ' → emit("score:update") 給教師
+  ' → 若結算已公布，emit("settle:updated") 給學生
+}
+
+' ══════════════════════════════
+' 資料結構（value objects）
+' ══════════════════════════════
+
+class "Answer" as AnswerVO {
+  +questionNumber : string
+  +studentId : string
+  +group : number|string
+  +content : AnswerContent
+  +receivedAt : number
+  +receivedAtHr : BigInt
+  +serialNumber : number
+  +adjudicatedAt : BigInt|null
+  +isDuplicate : boolean
+  +delayMs : number <<new>>
+}
+note right of AnswerVO : delayMs 在 routes/student\n收件當下計算並鎖定
+
+class "Question" as QuestionVO {
+  +questionNumber : string
+  +status : CLOSED|OPEN|FINISHED
+  +answerCells : AnswerCell[]
+  +timeLimitSec : number|null <<new>>
+}
+
+' ══════════════════════════════
+' 關聯
+' ══════════════════════════════
+Answers --> AnswerVO
+Ranking --> Answers
+Ranking --> Rejections : getFinalFirst 跳過已駁回
+Questions --> QuestionVO
+Countdown --> Questions
+SubmitQueue --> Answers
+SubmitQueue --> Ranking
+FairnessService --> Fairness
+FairnessService --> Ranking
+CsvExportService --> Answers
+CsvExportService --> Questions
+CsvExportService --> Ranking
+CountdownService --> Countdown
+CountdownService --> SubmitQueue
+CountdownService --> Ranking
+CountdownService --> ABS
+CountdownService --> ScoreService
+RejectionService --> Rejections
+RejectionService --> ScoreService
+ScoreService --> GroupScore
+ScoreService --> Ranking
+ScoreService --> ActivityPhase
+ABS --> Answers
+ABS --> Ranking
+ABS --> Questions
+WriteBackService --> Questions
+WriteBackService --> Ranking
+ActivityLock ..> WriteBackService : 寫回成功後鎖定
+
+@enduml
