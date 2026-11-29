@@ -1,0 +1,273 @@
+@startuml 005-sequence
+skinparam defaultFontName "Noto Sans TC"
+skinparam ArrowColor #555555
+skinparam BackgroundColor white
+skinparam SequenceBoxBackgroundColor #f8f8f8
+
+actor 教師
+participant "console.html" as Console
+participant "WriteBackRoute <<new>>" as WBRoute
+participant "requireTeacher" as Auth
+participant "WriteBackQueue <<new>>" as Queue
+participant "writeBackService <<new>>" as WBSvc
+participant "store/activityPhase" as Phase
+participant "store/ranking" as Rank
+participant "store/questions" as QStore
+participant "sheetsService\n(withRetry /\ncreateSheetsWriteClient <<new>>)" as SheetSvc
+participant "Google Sheets API" as GSheets
+participant "routes/questions.js" as QRoute
+participant "worksheetParser" as WParser
+
+== 第一段：正常寫回（含題組多格） ==
+
+教師 -> Console : 按下「寫回 Google Sheet」
+Console -> Console : 顯示「寫入中」、停用按鈕
+Console -> WBRoute : POST /api/teacher/write-back
+WBRoute -> Auth : requireTeacher（驗證 Session）
+Auth --> WBRoute : Session 有效
+WBRoute -> QStore : getWorksheetId()
+QStore --> WBRoute : spreadsheetId（非空）
+WBRoute -> Queue : enqueue(task)
+note right of Queue : 佇列為空，立即輪到本次任務
+Queue --> WBRoute : [可繼續執行，進入 task]
+WBRoute -> Phase : getPublished()
+Phase --> WBRoute : ["Q1", "Q2", "Q3"]
+WBRoute -> WBSvc : buildPayload(publishedQns=["Q1","Q2","Q3"])
+
+loop 每一已公布題目
+  WBSvc -> Rank : getFinalFirst(qn)
+  Rank --> WBSvc : firstAnswer（含 content.entries）
+  WBSvc -> QStore : get(qn).answerCells
+  QStore --> WBSvc : [{rowIndex, columnIndex, subLabel}, ...]
+
+  note over WBSvc
+    題組範例（Q2 有 (1)(2) 兩小題）：
+    entries[0] = {subLabel:"(1)", text:"答案甲"}
+    entries[1] = {subLabel:"(2)", text:"答案乙"}
+    answerCells[0] = {row:5, col:3, subLabel:"(1)"} → range:"D6"，寫入「【學號_組別】：答案甲」
+    answerCells[1] = {row:6, col:3, subLabel:"(2)"} → range:"D7"，寫入「答案乙」
+    組別為空時第一格寫入「【學號】：答案甲」
+    range 不加工作表名稱（預設第一個工作表）
+    依 subLabel 對應後產生 2 筆 CellWriteEntry
+  end note
+
+  WBSvc -> WBSvc : toCellNotation(rowIndex, columnIndex)\n組裝 CellWriteEntry
+end
+
+WBSvc --> WBRoute : { entries, writtenCount }
+
+alt entries 為空（所有已公布題目均無第一名）
+  WBRoute -> Queue : [任務完成，通知佇列換下一個] [finally]
+  WBRoute --> Console : 200 {ok:true, writtenCount:0}
+else entries 非空
+  WBRoute -> SheetSvc : createSheetsWriteClient(keyPath)
+  SheetSvc --> WBRoute : sheetsWriteClient（spreadsheets 讀寫 scope）
+  WBRoute -> WBSvc : execute(spreadsheetId, entries, sheetsWriteClient)
+  WBSvc -> SheetSvc : withRetry(() => sheetsWriteClient\n  .spreadsheets.values.batchUpdate(...))
+  SheetSvc -> GSheets : batchUpdate（所有 CellWriteEntry 一次送出，\nvalueInputOption: RAW）
+  GSheets --> SheetSvc : 200 OK
+  SheetSvc --> WBSvc : 成功
+  WBSvc --> WBRoute : 完成
+  note over WBRoute : finally：無論成功或失敗都執行
+  WBRoute -> Queue : [任務完成，通知佇列換下一個] [finally]
+  WBRoute --> Console : 200 {ok:true, writtenCount:N}
+  Console -> Console : 顯示「完成，已寫入 N 題」（持續顯示直到下次操作）
+end
+
+== 第二段：前置檢查（尚未匯入 / 無已公布題目） ==
+
+note over WBRoute
+  POST /api/teacher/write-back 檢查順序：
+  ① requireTeacher → ② getWorksheetId() 為空 → ③ enqueue 等待前一個完成
+  → ④ getPublished() 為空 → ⑤ 寫入 → ⑥ 完成後通知佇列換下一個（finally）
+end note
+
+教師 -> Console : 按下按鈕（學習單尚未匯入）
+Console -> Console : 顯示「寫入中」、停用按鈕
+Console -> WBRoute : POST /api/teacher/write-back
+WBRoute -> Auth : requireTeacher
+Auth --> WBRoute : Session 有效
+WBRoute -> QStore : getWorksheetId()
+QStore --> WBRoute : null
+WBRoute --> Console : 400 {ok:false, error:"尚未匯入學習單"}
+Console -> Console : 顯示「尚未匯入學習單」、恢復按鈕
+
+教師 -> Console : 按下按鈕（無已公布題目）
+Console -> Console : 顯示「寫入中」、停用按鈕
+Console -> WBRoute : POST /api/teacher/write-back
+WBRoute -> Auth : requireTeacher
+Auth --> WBRoute : Session 有效
+WBRoute -> QStore : getWorksheetId()
+QStore --> WBRoute : spreadsheetId（非空）
+WBRoute -> Queue : enqueue(task)
+note right of Queue : 佇列為空，立即輪到本次任務
+Queue --> WBRoute : [可繼續執行]
+WBRoute -> Phase : getPublished()
+Phase --> WBRoute : []（空陣列）
+WBRoute -> Queue : [任務完成，通知佇列換下一個] [finally]
+WBRoute --> Console : 400 {ok:false, error:"沒有可寫回的題目"}
+Console -> Console : 顯示「沒有可寫回的題目」、恢復按鈕
+
+== 第三段：Google API 錯誤（統一回 502，錯誤訊息由 WriteBackRoute 轉換） ==
+
+note over WBRoute
+  withRetry 行為：
+  · 4xx（含 403/404/429）：直接拋出原始錯誤（含 status code，不重試）
+  · 非 4xx 重試耗盡：throw new Error('無法連線至雲端服務，請稍後再試')（無 status code）
+  WriteBackRoute 在 catch 中依 status code 轉換訊息，
+  統一回 502 給控制台：
+  · 403 → "沒有編輯權限"
+  · 404 → "找不到學習單"
+  · 429 → "寫入請求過於頻繁，請稍後再試"
+  · 其他 4xx → "寫入失敗，請稍後再試"
+  · 非 4xx（重試耗盡）→ "無法連線至雲端服務，請稍後再試"
+end note
+
+group 暫時性錯誤（例如連線逾時）—— withRetry 自動重試最多 2 次
+  WBSvc -> SheetSvc : withRetry(fn, retries=2, delayMs=2000)
+  SheetSvc -> GSheets : batchUpdate（第 1 次）
+  GSheets --> SheetSvc : 503 Service Unavailable
+  note right : 非 4xx，觸發重試（等 2 秒）
+  SheetSvc -> GSheets : batchUpdate（第 2 次）
+  GSheets --> SheetSvc : 503 Service Unavailable
+  SheetSvc -> GSheets : batchUpdate（第 3 次）
+  GSheets --> SheetSvc : 503 Service Unavailable
+  SheetSvc --> WBSvc : throw new Error('無法連線至雲端服務，請稍後再試')
+  WBSvc --> WBRoute : 拋出
+  WBRoute -> Queue : [任務完成，通知佇列換下一個] [finally]
+  WBRoute --> Console : 502 {ok:false, error:"無法連線至雲端服務，請稍後再試"}
+  Console -> Console : 顯示「失敗：無法連線至雲端服務，請稍後再試」、恢復按鈕
+end
+
+group 無編輯權限（403）—— withRetry 不重試，WriteBackRoute 轉換訊息
+  WBSvc -> SheetSvc : withRetry(fn)
+  SheetSvc -> GSheets : batchUpdate
+  GSheets --> SheetSvc : 403 Forbidden
+  note right : 4xx，withRetry 直接拋出原始錯誤（不重試）
+  SheetSvc --> WBSvc : throw Error（status 403）
+  WBSvc --> WBRoute : 拋出
+  WBRoute -> Queue : [任務完成，通知佇列換下一個] [finally]
+  WBRoute --> Console : 502 {ok:false, error:"沒有編輯權限"}
+  Console -> Console : 顯示「失敗：沒有編輯權限」、恢復按鈕
+end
+
+group 找不到學習單（404）—— withRetry 不重試，WriteBackRoute 轉換訊息
+  WBSvc -> SheetSvc : withRetry(fn)
+  SheetSvc -> GSheets : batchUpdate
+  GSheets --> SheetSvc : 404 Not Found
+  note right : 4xx，withRetry 直接拋出原始錯誤（不重試）
+  SheetSvc --> WBSvc : throw Error（status 404）
+  WBSvc --> WBRoute : 拋出
+  WBRoute -> Queue : [任務完成，通知佇列換下一個] [finally]
+  WBRoute --> Console : 502 {ok:false, error:"找不到學習單"}
+  Console -> Console : 顯示「失敗：找不到學習單」、恢復按鈕
+end
+
+group 請求過於頻繁（429）—— withRetry 不重試，WriteBackRoute 轉換訊息
+  WBSvc -> SheetSvc : withRetry(fn)
+  SheetSvc -> GSheets : batchUpdate
+  GSheets --> SheetSvc : 429 Too Many Requests
+  note right : 4xx，withRetry 直接拋出原始錯誤（不重試）
+  SheetSvc --> WBSvc : throw Error（status 429）
+  WBSvc --> WBRoute : 拋出
+  WBRoute -> Queue : [任務完成，通知佇列換下一個] [finally]
+  WBRoute --> Console : 502 {ok:false, error:"寫入請求過於頻繁，請稍後再試"}
+  Console -> Console : 顯示「失敗：寫入請求過於頻繁，請稍後再試」、恢復按鈕
+end
+
+group 其他 4xx（例如 400）—— withRetry 不重試，WriteBackRoute 轉換訊息
+  WBSvc -> SheetSvc : withRetry(fn)
+  SheetSvc -> GSheets : batchUpdate
+  GSheets --> SheetSvc : 400 Bad Request
+  note right : 4xx，withRetry 直接拋出原始錯誤（不重試）
+  SheetSvc --> WBSvc : throw Error（status 400）
+  WBSvc --> WBRoute : 拋出
+  WBRoute -> Queue : [任務完成，通知佇列換下一個] [finally]
+  WBRoute --> Console : 502 {ok:false, error:"寫入失敗，請稍後再試"}
+  Console -> Console : 顯示「失敗：寫入失敗，請稍後再試」、恢復按鈕
+end
+
+== 第四段：寫入中收到新請求（佇列排隊） ==
+
+教師 -> Console : 按下「寫回 Google Sheet」（第一次，正常開始）
+Console -> Console : 顯示「寫入中」、停用按鈕
+Console -> WBRoute : POST /api/teacher/write-back（第一次）
+WBRoute -> Auth : requireTeacher
+Auth --> WBRoute : Session 有效
+WBRoute -> QStore : getWorksheetId()
+QStore --> WBRoute : spreadsheetId（非空）
+WBRoute -> Queue : enqueue(task1)
+note right of Queue : 佇列為空，task1 立即開始執行
+Queue --> WBRoute : [可繼續執行]
+note right of WBRoute : task1 正在寫入中...
+
+note over Console
+  按鈕已停用，前端不會再發出請求；
+  以下模擬透過直接 API 呼叫發送第二次請求
+end note
+
+Console -> WBRoute : POST /api/teacher/write-back（第二次，直接 API 呼叫）
+WBRoute -> Auth : requireTeacher
+Auth --> WBRoute : Session 有效
+WBRoute -> QStore : getWorksheetId()
+QStore --> WBRoute : spreadsheetId（非空）
+WBRoute -> Queue : enqueue(task2)
+note right of Queue : task1 未完成，task2 在佇列中等待
+
+note over Queue
+  task1 完成後（finally 通知），
+  task2 自動成為隊首並繼續執行
+end note
+
+WBRoute -> Phase : getPublished()
+Phase --> WBRoute : ["Q1", ...]
+WBRoute -> WBSvc : buildPayload(publishedQns)
+WBSvc --> WBRoute : { entries, writtenCount }
+WBRoute -> SheetSvc : createSheetsWriteClient(keyPath)
+SheetSvc --> WBRoute : sheetsWriteClient
+WBRoute -> WBSvc : execute(spreadsheetId, entries, sheetsWriteClient)
+WBSvc --> WBRoute : 完成
+WBRoute -> Queue : [任務完成，通知佇列換下一個] [finally]
+WBRoute --> Console : 200 {ok:true, writtenCount:M}
+
+== 第五段：匯入：佔位符優先，沒有才用表頭 ==
+
+note over QRoute
+  POST /api/teacher/import 呼叫 parseWorksheet；
+  parseWorksheet 先讀取儲存格值與合併資訊，
+  再依 findPlaceholders 結果選擇定位方式
+end note
+
+教師 -> Console : 從學習單清單選擇學習單，按下匯入
+Console -> QRoute : POST /api/teacher/import
+QRoute -> WParser : parseWorksheet({ spreadsheetId, sheetsClient })
+WParser -> GSheets : spreadsheets.values.get range:'A:Z'
+GSheets --> WParser : values（原始儲存格值）
+WParser -> GSheets : spreadsheets.get（取得合併資訊 merges）
+GSheets --> WParser : merges
+
+WParser -> WParser : findPlaceholders(values)\n（用原始值，尚未展開合併）
+
+alt 找到佔位符
+  WParser -> WParser : parseByPlaceholders(placeholders)
+
+  alt 格式錯誤：同一個佔位符出現兩次
+    WParser --> QRoute : throw Error\n「學習單格式錯誤：佔位符 [q1] 重複出現」
+    QRoute --> Console : 422 {ok:false, error: 解析錯誤訊息}
+  else 格式錯誤：同一題同時有 q1 與 q1-1
+    WParser --> QRoute : throw Error\n「學習單格式錯誤：第 N 題同時有單題（qN）\n與小題（qN-1）佔位符」
+    QRoute --> Console : 422 {ok:false, error: 解析錯誤訊息}
+  else 佔位符格式正確
+    WParser --> QRoute : questions（依題號數字排序）
+    QRoute --> Console : 匯入成功
+  end
+
+else 沒有佔位符，改用表頭定位
+  WParser -> WParser : expandMerges(values, merges)
+  WParser -> WParser : findHeaderRow(grid)
+  WParser -> WParser : parseQuestions(grid, headerRow, ...)
+  WParser --> QRoute : questions
+  QRoute --> Console : 匯入成功
+end
+
+@enduml

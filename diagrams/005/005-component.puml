@@ -1,0 +1,77 @@
+@startuml 005-component
+skinparam componentStyle rectangle
+skinparam defaultFontName "Noto Sans TC"
+skinparam ArrowColor #555555
+skinparam BackgroundColor white
+
+package "瀏覽器（教師）" {
+  [console.html]
+}
+
+package "Express Server" {
+  package "Middleware" {
+    [requireTeacher]
+  }
+
+  package "Routes" {
+    [routes/questions.js]
+    [WriteBackRoute <<new>>]
+  }
+
+  package "Services" {
+    [sheetsService\n(createSheetsClient / withRetry\ncreateSheetsWriteClient <<new>>)]
+    [writeBackService <<new>>]
+    [worksheetParser]
+  }
+}
+
+package "Store（in-memory）" {
+  storage [store/questions.js]
+  storage [store/activityPhase.js]
+  storage [store/ranking.js]
+  storage [WriteBackQueue <<new>>]
+}
+
+database "Google Sheets API" as GSheets
+
+' 教師端 REST
+[console.html] --> [routes/questions.js] : POST /api/teacher/import\nGET /api/teacher/questions
+[console.html] --> [WriteBackRoute <<new>>] : POST /api/teacher/write-back <<new>>
+
+' Middleware 保護
+[routes/questions.js] ..> [requireTeacher]
+[WriteBackRoute <<new>>] ..> [requireTeacher]
+
+' WriteBackRoute 依賴
+[WriteBackRoute <<new>>] --> [WriteBackQueue <<new>>] : 排隊 / 查詢狀態
+[WriteBackRoute <<new>>] --> [writeBackService <<new>>] : 執行批次寫入
+[WriteBackRoute <<new>>] --> [store/activityPhase.js] : getPublished()
+[WriteBackRoute <<new>>] --> [store/questions.js] : getWorksheetId()
+[WriteBackRoute <<new>>] --> [sheetsService\n(createSheetsClient / withRetry\ncreateSheetsWriteClient <<new>>)] : createSheetsWriteClient <<new>>
+[writeBackService <<new>>] --> [store/ranking.js] : getFinalFirst(qn)
+[writeBackService <<new>>] --> [store/questions.js] : get(qn).answerCells
+[writeBackService <<new>>] --> [sheetsService\n(createSheetsClient / withRetry\ncreateSheetsWriteClient <<new>>)] : withRetry（現有）
+[writeBackService <<new>>] --> [GSheets] : spreadsheets.values.batchUpdate\n（valueInputOption: RAW，批次寫入，原子性）
+
+' 匯入依賴
+[routes/questions.js] --> [worksheetParser] : parseWorksheet
+[worksheetParser] --> [GSheets] : spreadsheets.get（merges）\nspreadsheets.values.get（values）
+
+note right of [WriteBackQueue <<new>>]
+  新請求排入佇列，等待前一個完成後依序執行
+  enqueue(task) : Promise
+end note
+
+note right of [sheetsService\n(createSheetsClient / withRetry\ncreateSheetsWriteClient <<new>>)]
+  createSheetsWriteClient：scope = spreadsheets（讀寫）
+  withRetry：4xx（含 403、404、429）直接拋出原始錯誤（不重試）
+  非 4xx 重試耗盡：throw new Error('無法連線至雲端服務，請稍後再試')
+end note
+
+note right of [worksheetParser]
+  findPlaceholders：先在原始值中尋找佔位符
+  有佔位符 → parseByPlaceholders <<new>>
+  無佔位符 → expandMerges → findHeaderRow → parseQuestions
+end note
+
+@enduml

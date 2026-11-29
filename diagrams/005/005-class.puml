@@ -1,0 +1,147 @@
+@startuml 005-class
+skinparam classAttributeIconSize 0
+skinparam defaultFontName "Noto Sans TC"
+skinparam ArrowColor #555555
+skinparam BackgroundColor white
+
+' ── 現有 Store（本功能所需部分）────────────────────────────────
+
+class "store/questions" <<module>> {
+  --
+  get(questionNumber) : Question
+  getWorksheetId() : string
+  getAll() : Question[]
+}
+
+class "store/activityPhase" <<module>> {
+  --
+  getPublished() : string[]
+}
+
+class "store/ranking" <<module>> {
+  --
+  getFinalFirst(questionNumber) : Answer
+}
+
+' ── 現有 Entity ──────────────────────────────────────────────
+
+class Question {
+  questionNumber : string
+  status : CLOSED|OPEN|FINISHED
+  answerCells : AnswerCell[]
+}
+
+class AnswerCell {
+  rowIndex : number
+  columnIndex : number
+  subLabel : string
+}
+
+class Answer {
+  studentId : string
+  group : string
+  questionNumber : string
+  content : AnswerContent
+  adjudicatedAt : bigint
+}
+
+class AnswerContent {
+  entries : AnswerEntry[]
+}
+
+class AnswerEntry {
+  subLabel : string
+  text : string
+}
+
+' ── 新增 ─────────────────────────────────────────────────────
+
+class "WriteBackQueue <<new>>" <<module>> {
+  --
+  enqueue(task) : Promise <<new>>
+  isWriting() : boolean <<new>>
+  reset() <<new>>
+}
+
+class "writeBackService <<new>>" <<module>> {
+  --
+  buildPayload(publishedQns) : { entries: CellWriteEntry[], writtenCount: number } <<new>>
+  execute(spreadsheetId, entries, sheetsWriteClient) <<new>>
+  toCellNotation(rowIndex, columnIndex) : string <<new>>
+}
+
+note bottom of "writeBackService <<new>>"
+  range 格式：不加工作表名稱
+  （例如 "D6"，與 worksheetParser
+  range:'A:Z' 一致，預設第一個工作表）
+  寫入格式：answerCells[0] 對應的第一個作答格
+  寫入「【學號_組別】：答案」（組別為空時「【學號】：答案」）；
+  其餘小題作答格只寫答案文字
+end note
+
+class "WriteBackRoute <<new>>" <<module>> {
+  --
+  POST /api/teacher/write-back <<new>>
+}
+
+class CellWriteEntry <<new>> {
+  range : string
+  values : string[][]
+}
+
+' ── 現有 Service ──────────────────────────────────────────────
+
+class "sheetsService" <<module>> {
+  --
+  createSheetsClient(keyPath) : SheetsClient
+  withRetry(fn, retries, delayMs) : any
+  createSheetsWriteClient(keyPath) : SheetsClient <<new>>
+}
+
+note right of "sheetsService"
+  withRetry：4xx（含 403/404/429）→ 直接拋出原始錯誤（不重試）
+  非 4xx 重試耗盡 → throw new Error('無法連線至雲端服務，請稍後再試')
+  createSheetsWriteClient scope: spreadsheets（讀寫）
+end note
+
+class "worksheetParser" <<module>> {
+  --
+  parseWorksheet(opts) : Question[]
+  expandMerges(values, merges) : Grid
+  findHeaderRow(grid) : HeaderInfo
+  parseQuestions(grid, headerRow, qNumCol, answerStartCol) : Question[]
+  findPlaceholders(values) : PlaceholderMap <<new>>
+  parseByPlaceholders(placeholders) : Question[] <<new>>
+}
+
+note right of "worksheetParser"
+  findPlaceholders：在原始儲存格值（尚未展開合併）中
+  尋找儲存格：去除前後空白、不分大小寫，
+  內容完全符合 q\d+ 或 q\d+-\d+ 才算佔位符
+  parseByPlaceholders：依佔位符產生 Question[]，
+  題目依題號數字排序，小題依小題號排序
+end note
+
+' ── 關聯 ────────────────────────────────────────────────────
+
+"WriteBackRoute <<new>>" --> "WriteBackQueue <<new>>" : 排隊 / 查詢狀態
+"WriteBackRoute <<new>>" --> "writeBackService <<new>>" : 呼叫執行
+"WriteBackRoute <<new>>" --> "store/activityPhase" : getPublished()
+"WriteBackRoute <<new>>" --> "store/questions" : getWorksheetId()
+"WriteBackRoute <<new>>" --> "sheetsService" : createSheetsWriteClient <<new>>
+"writeBackService <<new>>" --> "store/ranking" : getFinalFirst(qn)
+"writeBackService <<new>>" --> "store/questions" : get(qn).answerCells
+"writeBackService <<new>>" --> "sheetsService" : withRetry（現有）
+"writeBackService <<new>>" *-- CellWriteEntry : 組裝
+
+Question *-- AnswerCell
+Answer *-- AnswerContent
+AnswerContent *-- AnswerEntry
+
+"writeBackService <<new>>" ..> Question : 讀取 answerCells
+"writeBackService <<new>>" ..> Answer : 讀取 content.entries
+"writeBackService <<new>>" ..> AnswerEntry : 依 subLabel 對應
+"writeBackService <<new>>" ..> AnswerCell : 換算 rowIndex/columnIndex → range
+
+
+@enduml

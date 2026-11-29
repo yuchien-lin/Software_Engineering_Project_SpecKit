@@ -4,9 +4,26 @@ process.env.SESSION_SECRET = 'TEST_SECRET';
 process.env.GOOGLE_SERVICE_ACCOUNT_KEY_PATH = './credentials/fake.json';
 process.env.GOOGLE_DRIVE_FOLDER_ID = 'fake-folder-id';
 
-const { test } = require('node:test');
+// T028 整合測試：在 server 載入前替換 sheetsService
+const sheetsServicePath = require.resolve('../src/services/sheetsService');
+let _t028Client = null;
+require.cache[sheetsServicePath] = {
+  id: sheetsServicePath, filename: sheetsServicePath, loaded: true,
+  exports: {
+    createDriveClient: () => ({}),
+    createSheetsClient: () => _t028Client,
+    createSheetsWriteClient: () => ({}),
+    listWorksheets: async () => [],
+    withRetry: async (fn) => fn(),
+  },
+};
+
+const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { expandMerges, findHeaderRow, parseQuestions, parseWorksheet } = require('../src/services/worksheetParser');
+const http = require('http');
+const { expandMerges, findHeaderRow, parseQuestions, parseWorksheet,
+        findPlaceholders, parseByPlaceholders } = require('../src/services/worksheetParser');
+const { httpServer } = require('../src/server');
 
 // --- expandMerges ---
 
@@ -201,4 +218,222 @@ test('parseWorksheet: 以假 sheetsClient 解析含合併的學習單', async ()
   assert.strictEqual(questions.length, 2);
   assert.strictEqual(questions[0].answerCells[0].columnIndex, 2);
   assert.strictEqual(questions[1].answerCells.length, 2);
+});
+
+// ─── findPlaceholders（T018）─────────────────────────────────────────────────
+
+describe('findPlaceholders', () => {
+  test('找到 q1、q2 → 回傳含兩個 key 的 Map', () => {
+    const values = [['q1', 'q2']];
+    const map = findPlaceholders(values);
+    assert.strictEqual(map.size, 2);
+    assert.ok(map.has('q1'));
+    assert.ok(map.has('q2'));
+  });
+
+  test('找到 q1-1、q1-2 → 題號 1，兩個小題', () => {
+    const values = [['q1-1', 'q1-2']];
+    const map = findPlaceholders(values);
+    assert.strictEqual(map.size, 2);
+    assert.ok(map.has('q1-1'));
+    assert.ok(map.has('q1-2'));
+  });
+
+  test('q1 出現兩次 → throw 含「佔位符 [q1] 重複出現」', () => {
+    const values = [['q1', 'q1']];
+    assert.throws(() => findPlaceholders(values), /佔位符 \[q1\] 重複出現/);
+  });
+
+  test('q1 與 q1-1 同時存在 → throw 含「第 1 題同時有單題」', () => {
+    const values = [['q1', 'q1-1']];
+    assert.throws(() => findPlaceholders(values), /第 1 題同時有單題/);
+  });
+
+  test('無佔位符 → 回傳空 Map', () => {
+    const values = [['題號', '作答']];
+    const map = findPlaceholders(values);
+    assert.strictEqual(map.size, 0);
+  });
+
+  test('大小寫混用（Q1）→ 與 q1 視為相同', () => {
+    const values = [['Q1']];
+    const map = findPlaceholders(values);
+    assert.ok(map.has('q1'));
+  });
+
+  test('前後有空白（" q1 "）→ 去除空白後正常識別', () => {
+    const values = [[' q1 ']];
+    const map = findPlaceholders(values);
+    assert.ok(map.has('q1'));
+  });
+});
+
+// ─── parseByPlaceholders（T019）──────────────────────────────────────────────
+
+describe('parseByPlaceholders', () => {
+  test('單題輸出格式（questionNumber:"1"、subLabel:""）', () => {
+    const map = new Map([['q1', { rowIndex: 2, columnIndex: 3 }]]);
+    const qs = parseByPlaceholders(map);
+    assert.strictEqual(qs.length, 1);
+    assert.strictEqual(qs[0].questionNumber, '1');
+    assert.strictEqual(qs[0].answerCells[0].subLabel, '');
+    assert.strictEqual(qs[0].answerCells[0].rowIndex, 2);
+    assert.strictEqual(qs[0].answerCells[0].columnIndex, 3);
+  });
+
+  test('題組輸出格式（subLabel:"(1)"）', () => {
+    const map = new Map([
+      ['q2-1', { rowIndex: 1, columnIndex: 1 }],
+      ['q2-2', { rowIndex: 2, columnIndex: 1 }],
+    ]);
+    const qs = parseByPlaceholders(map);
+    assert.strictEqual(qs[0].questionNumber, '2');
+    assert.strictEqual(qs[0].answerCells[0].subLabel, '(1)');
+    assert.strictEqual(qs[0].answerCells[1].subLabel, '(2)');
+  });
+
+  test('題號數字排序（q10 在 q9 之後）', () => {
+    const map = new Map([
+      ['q10', { rowIndex: 0, columnIndex: 0 }],
+      ['q2', { rowIndex: 1, columnIndex: 0 }],
+      ['q9', { rowIndex: 2, columnIndex: 0 }],
+    ]);
+    const qs = parseByPlaceholders(map);
+    assert.deepEqual(qs.map(q => q.questionNumber), ['2', '9', '10']);
+  });
+
+  test('小題號數字排序（q1-10 在 q1-2 之後）', () => {
+    const map = new Map([
+      ['q1-10', { rowIndex: 0, columnIndex: 0 }],
+      ['q1-2', { rowIndex: 1, columnIndex: 0 }],
+    ]);
+    const qs = parseByPlaceholders(map);
+    const labels = qs[0].answerCells.map(c => c.subLabel);
+    assert.deepEqual(labels, ['(2)', '(10)']);
+  });
+});
+
+// ─── parseWorksheet 佔位符整合（T027）────────────────────────────────────────
+
+describe('parseWorksheet 佔位符情境', () => {
+  function makeFakeClient(values, merges = []) {
+    return {
+      spreadsheets: {
+        values: { get: async () => ({ data: { values } }) },
+        get: async () => ({ data: { sheets: [{ merges }] } }),
+      },
+    };
+  }
+
+  test('有佔位符時回傳佔位符解析結果、不走表頭路徑', async () => {
+    const values = [['q1', 'q2']];
+    const qs = await parseWorksheet({ spreadsheetId: 'x', sheetsClient: makeFakeClient(values) });
+    assert.strictEqual(qs.length, 2);
+    assert.strictEqual(qs[0].questionNumber, '1');
+    assert.strictEqual(qs[1].questionNumber, '2');
+  });
+
+  test('沒有佔位符時結果與表頭模式相同', async () => {
+    const values = [
+      ['題號', '作答'],
+      ['1', ''],
+    ];
+    const qs = await parseWorksheet({ spreadsheetId: 'x', sheetsClient: makeFakeClient(values) });
+    assert.strictEqual(qs.length, 1);
+    assert.strictEqual(qs[0].questionNumber, '1');
+  });
+
+  test('儲存格含有其他字元（「請回答 q1」）不算佔位符', async () => {
+    const values = [
+      ['請回答 q1', ''],
+      ['題號', '作答'],
+      ['1', ''],
+    ];
+    const qs = await parseWorksheet({ spreadsheetId: 'x', sheetsClient: makeFakeClient(values) });
+    assert.strictEqual(qs[0].questionNumber, '1');
+    assert.strictEqual(qs[0].answerCells[0].subLabel, '');
+  });
+
+  test('合併範圍左上角有 q1（其餘為空）只算一次佔位符', async () => {
+    const values = [['q1', '']];
+    const merges = [{ startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: 2 }];
+    const qs = await parseWorksheet({ spreadsheetId: 'x', sheetsClient: makeFakeClient(values, merges) });
+    assert.strictEqual(qs.length, 1);
+    assert.strictEqual(qs[0].questionNumber, '1');
+  });
+});
+
+// ─── 匯入 API 佔位符重複（T028）──────────────────────────────────────────────
+
+describe('POST /api/teacher/import 佔位符重複', () => {
+  let port;
+  let teacherCookie;
+
+  function request(opts, body) {
+    return new Promise((resolve, reject) => {
+      const req = http.request(opts, (res) => {
+        let data = '';
+        res.on('data', chunk => { data += chunk; });
+        res.on('end', () => {
+          let parsed;
+          try { parsed = JSON.parse(data); } catch { parsed = null; }
+          resolve({ status: res.statusCode, data: parsed, headers: res.headers });
+        });
+      });
+      req.on('error', reject);
+      if (body) req.write(body);
+      req.end();
+    });
+  }
+
+  before(async () => {
+    await new Promise((resolve) => {
+      httpServer.listen(0, () => {
+        port = httpServer.address().port;
+        resolve();
+      });
+    });
+    const payload = JSON.stringify({ account: 'TEST_ACCOUNT', password: 'TEST_PASSWORD' });
+    const { headers } = await request({
+      hostname: 'localhost', port,
+      path: '/api/teacher/login', method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },
+    }, payload);
+    teacherCookie = (headers['set-cookie'] || [])[0] || '';
+  });
+
+  after(() => { httpServer.close(); });
+
+  test('spreadsheets.values.get 回傳含兩個 q1 的 values → 422 含「佔位符 [q1] 重複出現」', async () => {
+    _t028Client = {
+      spreadsheets: {
+        values: {
+          get: async () => ({
+            data: {
+              values: [
+                ['q1', 'some text'],
+                ['other', 'q1'],
+              ],
+            },
+          }),
+        },
+        get: async () => ({ data: { sheets: [{}] } }),
+      },
+    };
+
+    const payload = JSON.stringify({ spreadsheetId: 'fake-dup-sheet' });
+    const res = await request({
+      hostname: 'localhost', port,
+      path: '/api/teacher/import', method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(payload),
+        Cookie: teacherCookie,
+      },
+    }, payload);
+
+    assert.strictEqual(res.status, 422);
+    assert.ok(res.data.error.includes('佔位符 [q1] 重複出現'),
+      `expected error to contain '佔位符 [q1] 重複出現', got: ${res.data.error}`);
+  });
 });
