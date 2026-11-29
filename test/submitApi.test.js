@@ -132,6 +132,61 @@ describe('POST /api/student/answers 路由邏輯', () => {
     });
   });
 
+  it('同一學生對同一題連續送出兩次：兩次均 RECEIVED，第二筆 isDuplicate=true，getRanking 只出現一次', (t, done) => {
+    questionsStore.updateStatus('Q1', 'OPEN');
+
+    delete require.cache[require.resolve('../src/routes/student')];
+    const router = require('../src/routes/student');
+
+    const layer = router.stack.find((l) => l.route && l.route.path === '/api/student/answers' && l.route.methods.post);
+    const handlers = layer.route.stack.map((s) => s.handle);
+    const handler = handlers[handlers.length - 1];
+
+    const req1 = {
+      session: { userId: 'S1', expiresAt: Date.now() + 60000 },
+      body: { questionNumber: 'Q1', content: { entries: [{ text: '第一次答案' }] } },
+    };
+    const res1 = makeRes();
+    handler(req1, res1, (err) => { if (err) done(err); });
+
+    setImmediate(() => {
+      assert.equal(res1._body.ok, true, '第一次應回 ok:true');
+      assert.equal(res1._body.result, 'RECEIVED', '第一次應回 RECEIVED');
+
+      delete require.cache[require.resolve('../src/routes/student')];
+      const router2 = require('../src/routes/student');
+      const layer2 = router2.stack.find((l) => l.route && l.route.path === '/api/student/answers' && l.route.methods.post);
+      const handler2 = layer2.route.stack.map((s) => s.handle).at(-1);
+
+      const req2 = {
+        session: { userId: 'S1', expiresAt: Date.now() + 60000 },
+        body: { questionNumber: 'Q1', content: { entries: [{ text: '第二次答案' }] } },
+      };
+      const res2 = makeRes();
+      handler2(req2, res2, (err) => { if (err) done(err); });
+
+      setImmediate(() => {
+        assert.equal(res2._body.ok, true, '第二次應回 ok:true');
+        assert.equal(res2._body.result, 'RECEIVED', '第二次應回 RECEIVED');
+
+        submitQueue.processAll();
+
+        const all = answersStore.getAllByQuestion('Q1', {});
+        assert.equal(all.length, 2, 'AnswerStore 應有 2 筆');
+        const sorted = [...all].sort((a, b) => a.serialNumber - b.serialNumber);
+        assert.equal(sorted[0].isDuplicate, false, '第一筆（serialNumber 小）不應為重複');
+        assert.equal(sorted[1].isDuplicate, true, '第二筆（serialNumber 大）應標記 isDuplicate=true');
+
+        const ranking = answersStore.getRanking('Q1');
+        const student1Entries = ranking.filter((a) => a.studentId === 'S1');
+        assert.equal(student1Entries.length, 1, 'getRanking 中 S1 只應出現 1 次');
+        assert.equal(student1Entries[0].serialNumber, sorted[0].serialNumber, 'getRanking 中應為 serialNumber 較小的第一筆');
+
+        done();
+      });
+    });
+  });
+
   it('Session 過期：requireStudentApi 回 401', () => {
     const { requireStudentApi } = require('../src/middleware/accessControl');
     const req = { session: { userId: 'S1', expiresAt: Date.now() - 1000 } };
