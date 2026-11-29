@@ -30,10 +30,11 @@
 5. npm audit 發現 express、express-session 有高風險漏洞 → 升級至安全版本後 0 漏洞
 6. 規劃階段發現 Cookie 到期後無法區分「未登入」與「登入已過期」、timingSafeEqual 長度不同會出錯 → 改為伺服器記錄到期時間、HMAC 後比對
 7. T031 已打勾，但類別圖、組件圖與時序圖仍使用中文代稱而非程式函式名稱，且部分關係不符實際呼叫路徑（如 teacherAuth 錯誤指向 sessionManager、accessControl 錯誤指向 SessionStore），任務實際未完成 → 人工核對後補正（T043–T057）
+8. 學生從等待畫面換到題目選單或作答頁後，收不到 session:expired（session:kicked 也受同樣影響）。原因是 server.js 斷線處理一律執行 socketsStore.del(studentId)，舊頁面的連線較晚斷線時，會把新頁面的連線紀錄刪掉；001 人工驗證時學生停在等待畫面沒有換頁，所以當時沒有發現 → 已於 003 修正（T033：只在 socketsStore 中記錄的仍是同一個 socket 時才刪除）；另外學生頁面收到 session:expired 時原本先跳 alert，視窗在背景時會延後顯示，已改為直接導向 /student/login?expired=1（T035）。
 
 ## 四、已知限制
 - 組別輸入錯誤後無法自行修改（依 F-03 不能換組）；未來可考慮在尚未作答前允許換組
-- FR-015（Session 到期通知）教師端僅部分符合：教師在控制台操作時若 Session 已過期，API 回傳「登入已過期」只會顯示在畫面上，不會自動導向登入頁，需使用者手動重新整理後才會觸發 `requireTeacher` 導向 `/teacher/login?expired=1`；學生端有 `session:expired` Socket.IO 推送（server.js 每 60 秒掃描），FR-015 學生端完整符合
+- FR-015 教師端原本只部分符合（教師在控制台時 Session 過期，畫面只顯示訊息、不會自動導向登入頁）→ 已於 003 修正（T034）：控制台每 60 秒呼叫一次 GET /api/teacher/questions，所有 API 呼叫收到 403 且訊息含「過期」時，都會導向 /teacher/login?expired=1；已於 2026-11-29 以暫時縮短 Session 為 2 分鐘人工驗證通過。
 
 ## 五、SpecKit 流程（補記）
 - 001 實作時未執行 /speckit-analyze，於 2026-11-28 002 完成後補跑
