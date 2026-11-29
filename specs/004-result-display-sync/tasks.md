@@ -137,7 +137,7 @@
 - [x] T028 [P] 確認所有介面文字（按鈕 label、錯誤提示、狀態標示）為繁體中文（原則 7）；逐一核查新增的 HTML 頁面與 JSON 錯誤訊息
 - [x] T029 [P] 確認錯誤訊息不含堆疊追蹤或內部欄位名（原則 2）；`settle.js` 錯誤處理不回傳 `err.stack`；並逐一確認所有 `/api/teacher/` 路由（含新增的 `open-all`、`/:qn/answers`、`settle`）都套用 `requireTeacher`（SC-006）
 - [x] T030 執行 `npm test` 確認現有測試與新增測試全部通過；回報通過數量與失敗原因
-- [ ] T031 [P] 依 `specs/004-result-display-sync/quickstart.md` 逐場景手動驗證（場景 1–7）；記錄各場景通過/失敗（**待人工驗證**）
+- [x] T031 [P] 依 `specs/004-result-display-sync/quickstart.md` 逐場景手動驗證（場景 1–7）；記錄各場景通過/失敗（結果見 verification.md 二、人工驗證）
 - [x] T035 圖表一致性檢查（constitution 原則 1）：逐一比對 `diagrams/004/` 三張圖與實作後的程式（函式名稱、API 路徑、Socket.IO 事件、呼叫順序），不一致處更新對應 `.puml`；類別圖的 `Answer` 補上 `group` 欄位；執行 `java -jar plantuml.jar "./diagrams/004/*.puml"` 重新產生 PNG
 - [x] T036 建立 `specs/004-result-display-sync/verification.md`，格式比照 `specs/003-buzzer-submit-judge/verification.md`：自動測試結果（逐檔數量與總數）、人工驗證結果（quickstart 場景 1–7）、問題與修正紀錄、SpecKit 流程紀錄、已知限制；SC-004 引用 003 的 `test/stress.test.js`（100 人同時送出）結果；SC-003 以人工驗證記錄
 - [x] T037 [P] 新增 `test/importClear.test.js`（FR-021）：匯入成功後 `answersStore`、`rankingModule`、`submitQueue`、`serial`、`activityPhase.getPublished()` 均已清空，`activityPhase.getRound()` 遞增，學生 `studentStatus` 回到 `NOT_ANSWERED`，`GET /api/student/questions` 回應包含 `round`；使用假環境變數，mock `parseWorksheet` 與 `createSheetsClient` 避免呼叫外部 API
@@ -222,3 +222,12 @@
 - 每個 Story 設計為可獨立完成與測試（`activityPhase.reset()` 供測試隔離）
 - constitution.md 要求：所有介面文字與程式碼註解使用繁體中文；不引入新套件；每個新增模組需有測試
 - 避免跨 Story 共享未完成狀態；測試間需呼叫 `freshAll()` 或 `reset()` 清除 store
+
+---
+
+## Phase 8: Convergence
+
+- [x] T041 更新 `diagrams/004/004-class.puml`：在 ActivityPhase 補上 `clearPublished()`、`nextRound()`、`getRound()`；在 answersBatchService 補上 `isRunning(qn)`；更新 console.html note 加入 FR-022 socket 監聽與 first-label；執行 `java -jar plantuml.jar "./diagrams/004/*.puml"` 重新產生 PNG per Constitution 原則 1 (partial)
+- [x] T042 更新 `diagrams/004/004-component.puml`：ActivityPhase note 加入新方法；Store 包新增 `store/serial.js`；補 `worksheet:imported → console.html / questions.html / answer.html` 推送連線；補 `answers:batch → console.html` 推送連線；重新產生 PNG per Constitution 原則 1 (partial)
+- [x] T043 更新 `diagrams/004/004-sequence.puml`：新增 FR-021 匯入清除段落（clearPublished/nextRound/worksheet:imported）；新增 FR-022 console.html 第一名即時更新段落（answers:batch → console.html）；在 open 與 open-all 段落補 answersBatchService.start() 呼叫；重新產生 PNG per Constitution 原則 1 (partial)
+- [x] T044 更新 `specs/004-result-display-sync/verification.md`：自動測試總數更正為 158（由 147）；新增 test/importClear.test.js（6 個）與 test/teacherQuestionsFirst.test.js（5 個）至測試統計表 per Constitution 原則 6 (partial)
