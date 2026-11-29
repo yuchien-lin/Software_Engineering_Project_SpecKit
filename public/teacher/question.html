@@ -18,6 +18,10 @@
     .error-msg { color: #dc2626; margin: .5rem 0; }
     a.back-link { color: #2563eb; text-decoration: none; font-size: .9rem; }
     a.back-link:hover { text-decoration: underline; }
+    .reject-btn { font-size: .8rem; padding: .2rem .6rem; border-radius: 4px; cursor: pointer; border: 1px solid #dc2626; background: #fff; color: #dc2626; margin-left: .5rem; }
+    .reject-btn:hover { background: #fee2e2; }
+    .rejected-label { font-size: .8rem; color: #991b1b; background: #fee2e2; padding: .1rem .4rem; border-radius: 999px; }
+    .restore-btn { font-size: .8rem; padding: .2rem .5rem; border-radius: 4px; cursor: pointer; border: 1px solid #d1d5db; background: #fff; margin-left: .3rem; }
   </style>
 </head>
 <body>
@@ -36,7 +40,7 @@
       <div id="error-msg" class="error-msg" style="display:none"></div>
       <table class="answer-table">
         <thead>
-          <tr><th>名次</th><th>學號</th><th>組別</th><th>答案</th><th>判定時間（ms）</th></tr>
+          <tr><th>名次</th><th>學號</th><th>組別</th><th>答案</th><th>判定時間（ms）</th><th>狀態</th></tr>
         </thead>
         <tbody id="answer-tbody"></tbody>
       </table>
@@ -60,19 +64,72 @@
 
     document.getElementById('page-title').textContent = `第 ${questionNumber} 題詳細頁`;
 
+    let _currentFirstSn = null;
+    let _currentFirstConfirmed = false;
+
     function renderFirst(first, firstConfirmed) {
+      _currentFirstSn = first ? first.serialNumber : null;
+      _currentFirstConfirmed = firstConfirmed;
       const box = document.getElementById('first-box');
       const noMsg = document.getElementById('no-first-msg');
+      box.textContent = '';
       if (first) {
         box.style.display = '';
         noMsg.style.display = 'none';
         const label = firstConfirmed ? '第一名' : '暫定第一名';
-        box.textContent = `${label}：學號 ${first.studentId}　組別 ${first.group}`;
+        const txt = document.createElement('span');
+        txt.textContent = `${label}：學號 ${first.studentId}　組別 ${first.group}`;
+        box.appendChild(txt);
+        if (firstConfirmed && first.serialNumber != null) {
+          const rejectBtn = document.createElement('button');
+          rejectBtn.className = 'reject-btn';
+          rejectBtn.textContent = '駁回';
+          rejectBtn.addEventListener('click', () => rejectFirst(first.serialNumber));
+          box.appendChild(rejectBtn);
+        }
       } else {
         box.style.display = 'none';
         noMsg.style.display = '';
         noMsg.textContent = '尚無有效回答';
       }
+    }
+
+    async function rejectFirst(serialNumber) {
+      showError('');
+      try {
+        const res = await fetch(`/api/teacher/questions/${questionNumber}/reject`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ serialNumber }),
+        });
+        const data = await res.json();
+        if (!data.ok) { showError(data.error || '駁回失敗'); return; }
+        await loadAnswers();
+      } catch {
+        showError('駁回失敗，請稍後再試');
+      }
+    }
+
+    async function restoreReject(serialNumber) {
+      showError('');
+      try {
+        const res = await fetch(`/api/teacher/questions/${questionNumber}/reject-cancel`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ serialNumber }),
+        });
+        const data = await res.json();
+        if (!data.ok) { showError(data.error || '取消駁回失敗'); return; }
+        await loadAnswers();
+      } catch {
+        showError('取消駁回失敗，請稍後再試');
+      }
+    }
+
+    function showError(msg) {
+      const el = document.getElementById('error-msg');
+      el.textContent = msg;
+      el.style.display = msg ? '' : 'none';
     }
 
     function renderAnswers(answers) {
@@ -92,6 +149,21 @@
           td.textContent = val;
           tr.appendChild(td);
         });
+        const statusTd = document.createElement('td');
+        if (a.rejected) {
+          const lbl = document.createElement('span');
+          lbl.className = 'rejected-label';
+          lbl.textContent = '已駁回';
+          statusTd.appendChild(lbl);
+          if (_currentFirstConfirmed && a.serialNumber != null) {
+            const restoreBtn = document.createElement('button');
+            restoreBtn.className = 'restore-btn';
+            restoreBtn.textContent = '取消駁回';
+            restoreBtn.addEventListener('click', () => restoreReject(a.serialNumber));
+            statusTd.appendChild(restoreBtn);
+          }
+        }
+        tr.appendChild(statusTd);
         tbody.appendChild(tr);
       }
     }

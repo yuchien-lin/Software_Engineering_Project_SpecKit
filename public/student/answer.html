@@ -29,6 +29,7 @@
   <div class="card">
     <h1 id="question-title">載入中…</h1>
     <div class="question-label" id="question-label"></div>
+    <div id="countdown-area" style="font-size:.95rem;color:#2563eb;margin-bottom:.75rem;min-height:1.4em;"></div>
     <div id="form-area"></div>
     <div id="status-area"></div>
     <a class="back-link" href="/student/questions">← 返回題目選單</a>
@@ -39,6 +40,27 @@
     const params = new URLSearchParams(location.search);
     const questionNumber = params.get('questionNumber');
     let submitted = false;
+    let countdownInterval = null;
+
+    function startCountdown(timeLimitSec, startedAtMs) {
+      if (countdownInterval) { clearInterval(countdownInterval); countdownInterval = null; }
+      const el = document.getElementById('countdown-area');
+      if (!el || timeLimitSec == null) return;
+      const endMs = (startedAtMs != null ? startedAtMs : Date.now()) + timeLimitSec * 1000;
+      function tick() {
+        const rem = Math.max(0, Math.round((endMs - Date.now()) / 1000));
+        el.textContent = rem > 0 ? `剩餘 ${rem} 秒` : '0 秒';
+        if (rem <= 0) { clearInterval(countdownInterval); countdownInterval = null; }
+      }
+      tick();
+      countdownInterval = setInterval(tick, 1000);
+    }
+
+    function stopCountdown() {
+      if (countdownInterval) { clearInterval(countdownInterval); countdownInterval = null; }
+      const el = document.getElementById('countdown-area');
+      if (el) el.textContent = '';
+    }
 
     const title = document.getElementById('question-title');
     const formArea = document.getElementById('form-area');
@@ -215,6 +237,10 @@
               if (raw) draftEntries = JSON.parse(raw);
             } catch {}
             buildForm(q.answerCells, draftEntries);
+            // 倒數計時（頁面重整復原）
+            if (q.remainingSec != null) {
+              startCountdown(q.remainingSec, null);
+            }
           } else {
             showStatus('此題尚未開放', 'status-finished');
           }
@@ -222,14 +248,23 @@
         .catch(() => { location.href = '/student/login'; });
     }
 
-    // Socket.IO（MUST NOT 監聽 question:open，FR-003）
+    // Socket.IO（MUST NOT 依 question:open 改變表單狀態，FR-003）
     const socket = io();
+
+    // 僅用於啟動倒數計時顯示，不改變表單狀態
+    socket.on('question:open', ({ questionNumber: qn, timeLimitSec, startedAtMs }) => {
+      if (qn !== questionNumber) return;
+      if (timeLimitSec != null && startedAtMs != null) {
+        startCountdown(timeLimitSec, startedAtMs);
+      }
+    });
 
     // T016: 關題時立即鎖定（FR-027）；MUST NOT 監聽 question:open（FR-003）
     socket.on('question:finish', ({ questionNumber: qn }) => {
       if (qn === questionNumber && !submitted) {
         submitted = true;
         clearDraft();
+        stopCountdown();
         showStatus('已截止', 'status-finished');
       }
     });

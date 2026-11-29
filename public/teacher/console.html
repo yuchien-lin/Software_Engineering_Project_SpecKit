@@ -29,6 +29,15 @@
     .status-FINISHED { background: #fee2e2; color: #991b1b; }
     .question-list button { font-size: .8rem; padding: .2rem .6rem; border-radius: 4px; cursor: pointer; border: 1px solid #d1d5db; background: #fff; }
     .question-list button:disabled { opacity: .4; cursor: not-allowed; }
+    .time-limit-select { font-size: .8rem; padding: .15rem .3rem; border: 1px solid #d1d5db; border-radius: 4px; }
+    .countdown-span { font-size: .85rem; color: #2563eb; min-width: 4rem; }
+    .scoreboard table { border-collapse: collapse; width: 100%; }
+    .scoreboard th, .scoreboard td { border: 1px solid #e5e7eb; padding: .4rem .75rem; text-align: center; }
+    .scoreboard th { background: #f3f4f6; }
+    .fairness-row { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; margin-top: .5rem; }
+    .fairness-row label { font-size: .9rem; }
+    .fairness-row input[type=number] { width: 4rem; padding: .25rem .4rem; border: 1px solid #d1d5db; border-radius: 4px; font-size: .9rem; }
+    #fairness-error { color: #dc2626; font-size: .85rem; margin-top: .4rem; }
   </style>
 </head>
 <body>
@@ -67,14 +76,66 @@
         <button type="button" id="open-all-btn" style="background:#2563eb;color:#fff;border:none;padding:.4rem 1rem;border-radius:4px;cursor:pointer;font-size:.9rem;">全部開放</button>
         <button type="button" id="settle-btn" style="background:#dc2626;color:#fff;border:none;padding:.4rem 1rem;border-radius:4px;cursor:pointer;font-size:.9rem;">結算</button>
         <button type="button" id="write-back-btn" style="background:#059669;color:#fff;border:none;padding:.4rem 1rem;border-radius:4px;cursor:pointer;font-size:.9rem;">寫回 Google Sheet</button>
+        <button type="button" id="export-csv-btn" style="background:#7c3aed;color:#fff;border:none;padding:.4rem 1rem;border-radius:4px;cursor:pointer;font-size:.9rem;">匯出 CSV</button>
         <span id="write-back-status" style="font-size:.9rem;color:#374151;"></span>
       </div>
       <ul class="question-list" id="questions-list"></ul>
+    </div>
+    <!-- 計分板區塊 -->
+    <div class="section scoreboard" id="scoreboard-section">
+      <h2>計分板</h2>
+      <div id="scoreboard-body"></div>
+    </div>
+
+    <!-- 公平搶答設定區塊 -->
+    <div class="section" id="fairness-section">
+      <h2>公平搶答設定</h2>
+      <div class="fairness-row">
+        <label><input type="checkbox" id="fairness-enabled"> 開啟公平搶答</label>
+        <label>每題延遲秒數（0～10）：<input type="number" id="fairness-delay" min="0" max="10" value="1"></label>
+        <button type="button" id="fairness-save-btn" style="background:#2563eb;color:#fff;border:none;padding:.3rem .9rem;border-radius:4px;cursor:pointer;font-size:.9rem;">儲存</button>
+      </div>
+      <div id="fairness-error"></div>
     </div>
   </main>
   <script src="/socket.io/socket.io.js"></script>
   <script>
     const statusLabel = { CLOSED: '尚未開放', OPEN: '開放中', FINISHED: '已結束' };
+
+    // 倒數計時管理
+    const countdownIntervals = new Map();
+
+    function startCountdown(qn, spanEl, remainingSec) {
+      if (countdownIntervals.has(qn)) {
+        clearInterval(countdownIntervals.get(qn));
+        countdownIntervals.delete(qn);
+      }
+      const endMs = Date.now() + remainingSec * 1000;
+      function tick() {
+        const rem = Math.max(0, Math.round((endMs - Date.now()) / 1000));
+        spanEl.textContent = rem > 0 ? `剩餘 ${rem} 秒` : '0 秒';
+        if (rem <= 0) {
+          const id = countdownIntervals.get(qn);
+          if (id) clearInterval(id);
+          countdownIntervals.delete(qn);
+        }
+      }
+      tick();
+      const id = setInterval(tick, 1000);
+      countdownIntervals.set(qn, id);
+    }
+
+    function cancelCountdown(qn) {
+      if (countdownIntervals.has(qn)) {
+        clearInterval(countdownIntervals.get(qn));
+        countdownIntervals.delete(qn);
+      }
+    }
+
+    function cancelAllCountdowns() {
+      for (const id of countdownIntervals.values()) clearInterval(id);
+      countdownIntervals.clear();
+    }
 
     // Session 過期時自動導向登入頁（FR-015）
     function redirectIfExpired(status, data) {
@@ -99,6 +160,7 @@
 
     // 渲染題目列表 (T025)
     function renderQuestions(questions) {
+      cancelAllCountdowns();
       const list = document.getElementById('questions-list');
       list.innerHTML = '';
       for (const q of questions) {
@@ -110,10 +172,35 @@
         li.appendChild(document.createTextNode(`第 ${q.questionNumber} 題  `));
         li.appendChild(badge);
 
+        // 時限下拉選單（僅 CLOSED 顯示）
+        const timeSel = document.createElement('select');
+        timeSel.className = 'time-limit-select';
+        timeSel.dataset.qnTimelimit = q.questionNumber;
+        timeSel.style.display = q.status === 'CLOSED' ? '' : 'none';
+        [['', '不限時'], ['30', '30 秒'], ['60', '60 秒'], ['120', '120 秒'], ['180', '180 秒']].forEach(([v, t]) => {
+          const o = document.createElement('option');
+          o.value = v; o.textContent = t;
+          timeSel.appendChild(o);
+        });
+        li.appendChild(timeSel);
+
+        // 倒數計時顯示（OPEN 且有 remainingSec）
+        const countdownSpan = document.createElement('span');
+        countdownSpan.className = 'countdown-span';
+        countdownSpan.dataset.countdown = q.questionNumber;
+        li.appendChild(countdownSpan);
+        if (q.status === 'OPEN' && q.remainingSec != null) {
+          startCountdown(q.questionNumber, countdownSpan, q.remainingSec);
+        }
+
         const openBtn = document.createElement('button');
         openBtn.textContent = '開始';
         openBtn.disabled = q.status !== 'CLOSED';
-        openBtn.addEventListener('click', () => patchQuestion(q.questionNumber, 'open'));
+        openBtn.addEventListener('click', () => {
+          const sel = document.querySelector(`[data-qn-timelimit="${q.questionNumber}"]`);
+          const timeLimitSec = sel && sel.value ? parseInt(sel.value, 10) : null;
+          patchQuestion(q.questionNumber, 'open', timeLimitSec != null ? { timeLimitSec } : {});
+        });
 
         const finishBtn = document.createElement('button');
         finishBtn.textContent = '停止';
@@ -137,10 +224,14 @@
       }
     }
 
-    async function patchQuestion(questionNumber, action) {
+    async function patchQuestion(questionNumber, action, body = {}) {
       showError('questions-error', '');
       try {
-        const res = await fetch(`/api/teacher/questions/${questionNumber}/${action}`, { method: 'PATCH' });
+        const res = await fetch(`/api/teacher/questions/${questionNumber}/${action}`, {
+          method: 'PATCH',
+          headers: Object.keys(body).length ? { 'Content-Type': 'application/json' } : {},
+          body: Object.keys(body).length ? JSON.stringify(body) : undefined,
+        });
         const data = await res.json();
         if (redirectIfExpired(res.status, data)) return;
         if (!data.ok) {
@@ -291,7 +382,16 @@
     document.getElementById('open-all-btn').addEventListener('click', async () => {
       showError('questions-error', '');
       try {
-        const res = await fetch('/api/teacher/questions/open-all', { method: 'PATCH' });
+        const timeLimits = {};
+        document.querySelectorAll('[data-qn-timelimit]').forEach(sel => {
+          if (sel.value) timeLimits[sel.dataset.qnTimelimit] = parseInt(sel.value, 10);
+        });
+        const body = Object.keys(timeLimits).length ? { timeLimits } : {};
+        const res = await fetch('/api/teacher/questions/open-all', {
+          method: 'PATCH',
+          headers: Object.keys(body).length ? { 'Content-Type': 'application/json' } : {},
+          body: Object.keys(body).length ? JSON.stringify(body) : undefined,
+        });
         const data = await res.json();
         if (redirectIfExpired(res.status, data)) return;
         if (!data.ok) {
@@ -332,6 +432,91 @@
       }
     });
 
+    // CSV 匯出
+    document.getElementById('export-csv-btn').addEventListener('click', async () => {
+      showError('questions-error', '');
+      try {
+        const res = await fetch('/api/teacher/export-csv');
+        if (redirectIfExpired(res.status, await res.clone().json().catch(() => null))) return;
+        if (!res.ok) { showError('questions-error', 'CSV 匯出失敗'); return; }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'export.csv';
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch {
+        showError('questions-error', 'CSV 匯出失敗，請稍後再試');
+      }
+    });
+
+    // 計分板
+    function updateScoreboard(scores) {
+      const body = document.getElementById('scoreboard-body');
+      if (!scores || scores.length === 0) {
+        body.textContent = '尚無分數資料';
+        return;
+      }
+      const table = document.createElement('table');
+      const thead = document.createElement('thead');
+      const hr = document.createElement('tr');
+      ['組別', '分數'].forEach(h => { const th = document.createElement('th'); th.textContent = h; hr.appendChild(th); });
+      thead.appendChild(hr);
+      table.appendChild(thead);
+      const tbody = document.createElement('tbody');
+      for (const { group, score } of scores) {
+        const tr = document.createElement('tr');
+        const td1 = document.createElement('td'); td1.textContent = `第 ${group} 組`; tr.appendChild(td1);
+        const td2 = document.createElement('td'); td2.textContent = score; tr.appendChild(td2);
+        tbody.appendChild(tr);
+      }
+      table.appendChild(tbody);
+      body.textContent = '';
+      body.appendChild(table);
+    }
+
+    async function loadScores() {
+      try {
+        const res = await fetch('/api/teacher/scores');
+        const data = await res.json();
+        if (data.ok) updateScoreboard(data.scores);
+      } catch {}
+    }
+
+    // 公平搶答設定
+    async function loadFairness() {
+      try {
+        const res = await fetch('/api/teacher/fairness');
+        const data = await res.json();
+        if (data.ok) {
+          document.getElementById('fairness-enabled').checked = !!data.enabled;
+          document.getElementById('fairness-delay').value = data.delayPerWinSec ?? 1;
+        }
+      } catch {}
+    }
+
+    document.getElementById('fairness-save-btn').addEventListener('click', async () => {
+      const errEl = document.getElementById('fairness-error');
+      errEl.textContent = '';
+      const enabled = document.getElementById('fairness-enabled').checked;
+      const delayPerWinSec = parseInt(document.getElementById('fairness-delay').value, 10);
+      try {
+        const res = await fetch('/api/teacher/fairness', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled, delayPerWinSec }),
+        });
+        const data = await res.json();
+        if (res.status === 409) { errEl.textContent = '有題目開放中，無法修改公平搶答設定'; return; }
+        if (!data.ok) { errEl.textContent = data.error || '儲存失敗'; return; }
+        errEl.textContent = '已儲存';
+        setTimeout(() => { errEl.textContent = ''; }, 2000);
+      } catch {
+        errEl.textContent = '儲存失敗，請稍後再試';
+      }
+    });
+
     document.getElementById('logout-btn').addEventListener('click', async () => {
       try {
         const res = await fetch('/api/teacher/logout', { method: 'POST' });
@@ -347,6 +532,8 @@
     // 頁面載入時初始化
     loadWorksheets();
     loadQuestions();
+    loadScores();
+    loadFairness();
 
     // FR-022：socket.io 即時更新第一名
     const socket = io();
@@ -359,7 +546,12 @@
       span.textContent = firstLabelText(first, firstConfirmed);
     });
 
-    socket.on('question:finish', () => { loadQuestions(); });
+    socket.on('question:finish', ({ questionNumber } = {}) => {
+      if (questionNumber) cancelCountdown(questionNumber);
+      loadQuestions();
+    });
+
+    socket.on('score:update', ({ scores }) => { updateScoreboard(scores); });
 
     socket.on('worksheet:imported', () => {
       loadQuestions();

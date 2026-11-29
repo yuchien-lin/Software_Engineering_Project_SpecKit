@@ -14,6 +14,7 @@ function setWorksheet(newWorksheetId, parsedQuestions) {
       questionNumber: q.questionNumber,
       status: CLOSED,
       answerCells: q.answerCells,
+      timeLimitSec: null,
     });
   }
 }
@@ -66,6 +67,16 @@ function getWorksheetId() {
   return worksheetId;
 }
 
+function setTimeLimitSec(questionNumber, sec) {
+  const q = questions.get(questionNumber);
+  if (q) q.timeLimitSec = sec;
+}
+
+function getTimeLimitSec(questionNumber) {
+  const q = questions.get(questionNumber);
+  return q ? q.timeLimitSec : null;
+}
+
 module.exports = {
   setWorksheet,
   getAll,
@@ -75,4 +86,6 @@ module.exports = {
   hasOpenQuestion,
   isQuestionOpen,
   getWorksheetId,
+  setTimeLimitSec,
+  getTimeLimitSec,
 };

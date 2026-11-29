@@ -5,6 +5,8 @@ const submitQueue = require('../store/submitQueue');
 const rankingModule = require('../store/ranking');
 const answersBatchService = require('../services/answersBatchService');
 const activityPhase = require('../store/activityPhase');
+const scoreService = require('../services/scoreService');
+const countdownService = require('../services/countdownService');
 
 const router = express.Router();
 
@@ -40,6 +42,8 @@ router.post('/api/teacher/settle', requireTeacher, (req, res) => {
       };
     });
     if (io) io.emit('settle:published', { results });
+    countdownService.cancelAll();
+    scoreService.recompute(io);
     return res.json({ ok: true, results });
   } catch (err) {
     return res.status(500).json({ ok: false, error: '結算失敗' });

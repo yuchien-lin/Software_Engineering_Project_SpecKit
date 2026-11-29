@@ -19,6 +19,11 @@
     .result-item { padding: .5rem .75rem; border-radius: 6px; border: 1px solid #e5e7eb; margin-bottom: .5rem; font-size: .9rem; }
     .result-item.won { border-color: #86efac; background: #dcfce7; }
     .result-item.no-first { color: #64748b; }
+    .scoreboard-section { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px dashed #e5e7eb; }
+    .scoreboard-section h3 { margin: 0 0 .5rem; font-size: 1rem; color: #374151; }
+    .scoreboard-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    .scoreboard-table th, .scoreboard-table td { border: 1px solid #e5e7eb; padding: .3rem .6rem; text-align: center; }
+    .scoreboard-table th { background: #f9fafb; }
   </style>
 </head>
 <body>
@@ -30,6 +35,10 @@
     <div class="results-section" id="results-section" style="display:none">
       <h2>結算結果</h2>
       <div id="results-list"></div>
+      <div id="scoreboard-section" class="scoreboard-section" style="display:none">
+        <h3>各組分數</h3>
+        <div id="scoreboard-body"></div>
+      </div>
     </div>
   </div>
 
@@ -68,7 +77,31 @@
       });
     }
 
-    function renderResults(publishedResults) {
+    function renderScoreboard(scores) {
+      const sec = document.getElementById('scoreboard-section');
+      const body = document.getElementById('scoreboard-body');
+      if (!scores || scores.length === 0) { sec.style.display = 'none'; return; }
+      sec.style.display = '';
+      const table = document.createElement('table');
+      table.className = 'scoreboard-table';
+      const thead = document.createElement('thead');
+      const hr = document.createElement('tr');
+      ['組別', '分數'].forEach(h => { const th = document.createElement('th'); th.textContent = h; hr.appendChild(th); });
+      thead.appendChild(hr);
+      table.appendChild(thead);
+      const tbody = document.createElement('tbody');
+      for (const { group, score } of scores) {
+        const tr = document.createElement('tr');
+        const td1 = document.createElement('td'); td1.textContent = `第 ${group} 組`; tr.appendChild(td1);
+        const td2 = document.createElement('td'); td2.textContent = score; tr.appendChild(td2);
+        tbody.appendChild(tr);
+      }
+      table.appendChild(tbody);
+      body.textContent = '';
+      body.appendChild(table);
+    }
+
+    function renderResults(publishedResults, scores) {
       const section = document.getElementById('results-section');
       const list = document.getElementById('results-list');
       if (!publishedResults || publishedResults.length === 0) {
@@ -76,7 +109,7 @@
         return;
       }
       section.style.display = '';
-      list.innerHTML = '';
+      list.textContent = '';
       for (const r of publishedResults) {
         const div = document.createElement('div');
         div.className = 'result-item';
@@ -85,10 +118,11 @@
           div.textContent = `第 ${r.questionNumber} 題：沒有第一名`;
         } else {
           if (r.myGroupWon) div.classList.add('won');
-          div.textContent = `第 ${r.questionNumber} 題：第一名 ${r.first.studentId}（第 ${r.first.group} 組）${r.myGroupWon ? '　🎉 你的組別搶到！' : ''}`;
+          div.textContent = `第 ${r.questionNumber} 題：第一名 ${r.first.studentId}（第 ${r.first.group} 組）${r.myGroupWon ? '　你的組別搶到！' : ''}`;
         }
         list.appendChild(div);
       }
+      if (scores) renderScoreboard(scores);
     }
 
     function loadQuestions() {
@@ -101,7 +135,7 @@
           }
           questionsData = data.questions;
           render(questionsData);
-          renderResults(data.publishedResults || []);
+          renderResults(data.publishedResults || [], data.scores);
         })
         .catch(() => { location.href = '/student/login'; });
     }
@@ -135,6 +169,11 @@
     socket.on('settle:published', ({ results }) => {
       renderResults(results.map(r => ({ ...r, myGroupWon: false })));
       // 重新載入以取得正確的 myGroupWon
+      loadQuestions();
+    });
+
+    socket.on('settle:updated', ({ results, scores }) => {
+      renderResults(results.map(r => ({ ...r, myGroupWon: false })), scores);
       loadQuestions();
     });
 
