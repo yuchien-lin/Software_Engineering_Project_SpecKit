@@ -21,6 +21,7 @@ package "Express Server" {
   package "Services" {
     [sheetsService\n(createSheetsClient / withRetry\ncreateSheetsWriteClient <<new>>)]
     [writeBackService <<new>>]
+    [worksheetParser]
   }
 }
 
@@ -28,7 +29,7 @@ package "Store（in-memory）" {
   storage [store/questions.js]
   storage [store/activityPhase.js]
   storage [store/ranking.js]
-  storage [WriteBackJobStore <<new>>]
+  storage [WriteBackQueue <<new>>]
 }
 
 database "Google Sheets API" as GSheets
@@ -42,25 +43,35 @@ database "Google Sheets API" as GSheets
 [WriteBackRoute <<new>>] ..> [requireTeacher]
 
 ' WriteBackRoute 依賴
-[WriteBackRoute <<new>>] --> [WriteBackJobStore <<new>>] : 建立 / 查詢 Job 狀態
+[WriteBackRoute <<new>>] --> [WriteBackQueue <<new>>] : 排隊 / 查詢狀態
 [WriteBackRoute <<new>>] --> [writeBackService <<new>>] : 執行批次寫入
 [WriteBackRoute <<new>>] --> [store/activityPhase.js] : getPublished()
 [WriteBackRoute <<new>>] --> [store/questions.js] : getWorksheetId()
+[WriteBackRoute <<new>>] --> [sheetsService\n(createSheetsClient / withRetry\ncreateSheetsWriteClient <<new>>)] : createSheetsWriteClient <<new>>
 [writeBackService <<new>>] --> [store/ranking.js] : getFinalFirst(qn)
 [writeBackService <<new>>] --> [store/questions.js] : get(qn).answerCells
-[writeBackService <<new>>] --> [sheetsService\n(createSheetsClient / withRetry\ncreateSheetsWriteClient <<new>>)] : 呼叫 createSheetsWriteClient\n並沿用 withRetry
-[writeBackService <<new>>] --> [GSheets] : spreadsheets.values.batchUpdate\n（批次寫入，原子性）
+[writeBackService <<new>>] --> [sheetsService\n(createSheetsClient / withRetry\ncreateSheetsWriteClient <<new>>)] : withRetry（現有）
+[writeBackService <<new>>] --> [GSheets] : spreadsheets.values.batchUpdate\n（valueInputOption: RAW，批次寫入，原子性）
 
-note right of [WriteBackJobStore <<new>>]
-  isWriting: boolean
-  同一時間只允許一個寫入中請求
-  POST 同步等待完成後才回應
+' 匯入依賴
+[routes/questions.js] --> [worksheetParser] : parseWorksheet
+[worksheetParser] --> [GSheets] : spreadsheets.get（merges）\nspreadsheets.values.get（values）
+
+note right of [WriteBackQueue <<new>>]
+  新請求排入佇列，等待前一個完成後依序執行
+  enqueue(task) : Promise
 end note
 
 note right of [sheetsService\n(createSheetsClient / withRetry\ncreateSheetsWriteClient <<new>>)]
   createSheetsWriteClient：scope = spreadsheets（讀寫）
-  withRetry：4xx（含 403、404、429）不重試
-  其他錯誤最多重試 2 次、間隔 2 秒
+  withRetry：4xx（含 403、404、429）直接拋出原始錯誤（不重試）
+  非 4xx 重試耗盡：throw new Error('無法連線至雲端服務，請稍後再試')
+end note
+
+note right of [worksheetParser]
+  findPlaceholders：先在原始值中尋找佔位符
+  有佔位符 → parseByPlaceholders <<new>>
+  無佔位符 → expandMerges → findHeaderRow → parseQuestions
 end note
 
 @enduml

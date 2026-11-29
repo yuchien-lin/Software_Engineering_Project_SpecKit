@@ -55,12 +55,10 @@ class AnswerEntry {
 
 ' ── 新增 ─────────────────────────────────────────────────────
 
-class "WriteBackJobStore <<new>>" <<module>> {
-  isWriting : boolean
+class "WriteBackQueue <<new>>" <<module>> {
   --
-  isInProgress() : boolean <<new>>
-  startJob() <<new>>
-  endJob() <<new>>
+  enqueue(task) : Promise <<new>>
+  isWriting() : boolean <<new>>
   reset() <<new>>
 }
 
@@ -97,20 +95,39 @@ class "sheetsService" <<module>> {
 }
 
 note right of "sheetsService"
-  withRetry：4xx（含 403/404/429）→ 不重試
-  其他錯誤 → 最多重試 2 次、間隔 2 秒
+  withRetry：4xx（含 403/404/429）→ 直接拋出原始錯誤（不重試）
+  非 4xx 重試耗盡 → throw new Error('無法連線至雲端服務，請稍後再試')
   createSheetsWriteClient scope: spreadsheets（讀寫）
+end note
+
+class "worksheetParser" <<module>> {
+  --
+  parseWorksheet(opts) : Question[]
+  expandMerges(values, merges) : Grid
+  findHeaderRow(grid) : HeaderInfo
+  parseQuestions(grid, headerRow, qNumCol, answerStartCol) : Question[]
+  findPlaceholders(values) : PlaceholderMap <<new>>
+  parseByPlaceholders(placeholders) : Question[] <<new>>
+}
+
+note right of "worksheetParser"
+  findPlaceholders：在原始儲存格值（尚未展開合併）中
+  尋找儲存格：去除前後空白、不分大小寫，
+  內容完全符合 q\d+ 或 q\d+-\d+ 才算佔位符
+  parseByPlaceholders：依佔位符產生 Question[]，
+  題目依題號數字排序，小題依小題號排序
 end note
 
 ' ── 關聯 ────────────────────────────────────────────────────
 
-"WriteBackRoute <<new>>" --> "WriteBackJobStore <<new>>" : 查詢 / 更新狀態
+"WriteBackRoute <<new>>" --> "WriteBackQueue <<new>>" : 排隊 / 查詢狀態
 "WriteBackRoute <<new>>" --> "writeBackService <<new>>" : 呼叫執行
 "WriteBackRoute <<new>>" --> "store/activityPhase" : getPublished()
 "WriteBackRoute <<new>>" --> "store/questions" : getWorksheetId()
+"WriteBackRoute <<new>>" --> "sheetsService" : createSheetsWriteClient <<new>>
 "writeBackService <<new>>" --> "store/ranking" : getFinalFirst(qn)
 "writeBackService <<new>>" --> "store/questions" : get(qn).answerCells
-"writeBackService <<new>>" --> "sheetsService" : createSheetsWriteClient <<new>>\n+ withRetry（現有）
+"writeBackService <<new>>" --> "sheetsService" : withRetry（現有）
 "writeBackService <<new>>" *-- CellWriteEntry : 組裝
 
 Question *-- AnswerCell
@@ -121,5 +138,6 @@ AnswerContent *-- AnswerEntry
 "writeBackService <<new>>" ..> Answer : 讀取 content.entries
 "writeBackService <<new>>" ..> AnswerEntry : 依 subLabel 對應
 "writeBackService <<new>>" ..> AnswerCell : 換算 rowIndex/columnIndex → range
+
 
 @enduml
