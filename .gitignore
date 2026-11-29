@@ -6,3 +6,4 @@ npm-debug.log*
 .env
 plantuml.jar
 credentials/
+.claude/settings.local.json
