@@ -17,8 +17,8 @@
 
 **Purpose**: 新增 WriteBackQueue 與 createSheetsWriteClient，這是所有 User Story 的共同基礎。
 
-- [ ] T001 在 `src/store/writeBackQueue.js` 新增 WriteBackQueue 模組，實作 `enqueue(task): Promise`（Promise 鏈循序執行，task 失敗後佇列繼續）、`isWriting(): boolean`、`reset()`
-- [ ] T002 [P] 在 `src/services/sheetsService.js` 新增 `createSheetsWriteClient(keyPath)`，scope 設為 `'https://www.googleapis.com/auth/spreadsheets'`（讀寫），與現有 `createSheetsClient` 結構相同，更新 `module.exports`
+- [x] T001 在 `src/store/writeBackQueue.js` 新增 WriteBackQueue 模組，實作 `enqueue(task): Promise`（Promise 鏈循序執行，task 失敗後佇列繼續）、`isWriting(): boolean`、`reset()`
+- [x] T002 [P] 在 `src/services/sheetsService.js` 新增 `createSheetsWriteClient(keyPath)`，scope 設為 `'https://www.googleapis.com/auth/spreadsheets'`（讀寫），與現有 `createSheetsClient` 結構相同，更新 `module.exports`
 
 **Checkpoint**: WriteBackQueue 與 createSheetsWriteClient 就緒，可開始實作各 User Story。
 
@@ -30,11 +30,11 @@
 
 **⚠️ CRITICAL**: Phase 1 完成後才能開始此 Phase。
 
-- [ ] T003 在 `src/services/writeBackService.js` 新增 `toCellNotation(rowIndex, columnIndex)`：兩者均為 0-based，欄號轉字母需支援 Z 之後（AA、AB…），列號加 1，range 不加工作表名稱（例如 `'D6'`）
-- [ ] T004 在 `src/services/writeBackService.js` 新增 `buildPayload(publishedQns)`：依 `getFinalFirst(qn).content.entries` 與 `get(qn).answerCells` 以 `subLabel` 配對，將每個小題用 `toCellNotation` 轉換成 CellWriteEntry；無第一名的題目不產生資料；回傳 `{ entries: CellWriteEntry[], writtenCount: number }`，其中 `entries` 為所有題目的 CellWriteEntry 攤平後的陣列（可直接傳給 `execute`），`writtenCount` 為有第一名的題目數（題組算一題）
-- [ ] T005 在 `src/services/writeBackService.js` 新增 `execute(spreadsheetId, entries, sheetsWriteClient)`：用 `withRetry` 包住 `sheetsWriteClient.spreadsheets.values.batchUpdate`，`valueInputOption: 'RAW'`，一次送出所有 CellWriteEntry；若 `entries` 為空直接 return，不呼叫 Google
+- [x] T003 在 `src/services/writeBackService.js` 新增 `toCellNotation(rowIndex, columnIndex)`：兩者均為 0-based，欄號轉字母需支援 Z 之後（AA、AB…），列號加 1，range 不加工作表名稱（例如 `'D6'`）
+- [x] T004 在 `src/services/writeBackService.js` 新增 `buildPayload(publishedQns)`：依 `getFinalFirst(qn).content.entries` 與 `get(qn).answerCells` 以 `subLabel` 配對，將每個小題用 `toCellNotation` 轉換成 CellWriteEntry；無第一名的題目不產生資料；回傳 `{ entries: CellWriteEntry[], writtenCount: number }`，其中 `entries` 為所有題目的 CellWriteEntry 攤平後的陣列（可直接傳給 `execute`），`writtenCount` 為有第一名的題目數（題組算一題）
+- [x] T005 在 `src/services/writeBackService.js` 新增 `execute(spreadsheetId, entries, sheetsWriteClient)`：用 `withRetry` 包住 `sheetsWriteClient.spreadsheets.values.batchUpdate`，`valueInputOption: 'RAW'`，一次送出所有 CellWriteEntry；若 `entries` 為空直接 return，不呼叫 Google
 
-- [ ] T025 [P] 在 `test/writeBack.test.js` 新增 writeBackService 單元測試（直接 require，傳入假 client，不需 require.cache）：`toCellNotation(0,0)` = `'A1'`、`(0,25)` = `'Z1'`、`(0,26)` = `'AA1'`、`(5,3)` = `'D6'`；`buildPayload` 單題一筆 CellWriteEntry、題組依 subLabel 配對兩筆、無第一名的題目不產生資料且不計入 `writtenCount`；`execute` 以假 client 驗證 batchUpdate 收到 `valueInputOption:'RAW'` 與正確 `data`；`entries` 為空時 `execute` 不呼叫 batchUpdate（需 T003–T005 完成）
+- [x] T025 [P] 在 `test/writeBack.test.js` 新增 writeBackService 單元測試（直接 require，傳入假 client，不需 require.cache）：`toCellNotation(0,0)` = `'A1'`、`(0,25)` = `'Z1'`、`(0,26)` = `'AA1'`、`(5,3)` = `'D6'`；`buildPayload` 單題一筆 CellWriteEntry、題組依 subLabel 配對兩筆、無第一名的題目不產生資料且不計入 `writtenCount`；`execute` 以假 client 驗證 batchUpdate 收到 `valueInputOption:'RAW'` 與正確 `data`；`entries` 為空時 `execute` 不呼叫 batchUpdate（需 T003–T005 完成）
 
 **Checkpoint**: writeBackService 就緒，US1 實作可開始。
 
@@ -46,10 +46,10 @@
 
 **Independent Test**: `node --test test/writeBack.test.js`，驗證正常寫回（單題、題組）、無第一名題目不寫入、writtenCount 正確。
 
-- [ ] T006 [US1] 在 `src/routes/writeBack.js` 新增 `POST /api/teacher/write-back` 路由：`requireTeacher` → `getWorksheetId()` 為 null 回 400 `"尚未匯入學習單"` → `WriteBackQueue.enqueue(task)` 等待 → `buildPayload(getPublished())` 取得 `{ entries, writtenCount }` → 若 entries 為空回 200 `{ok:true,writtenCount:0}`（finally 通知佇列）→ `createSheetsWriteClient(keyPath)` → `execute(spreadsheetId, entries, sheetsWriteClient)` → 200 `{ok:true, writtenCount: N}`；finally 通知佇列換下一個
-- [ ] T007 [US1] 在 `src/server.js` 掛載 writeBackRouter（`app.use(require('./routes/writeBack'))`）
-- [ ] T008 [P] [US1] 在 `public/teacher/console.html` 新增「寫回 Google Sheet」按鈕；以 `textContent` 顯示狀態訊息：按下後顯示「寫入中」並停用按鈕；成功顯示「完成，已寫入 N 題」；失敗顯示「失敗：<error>」並恢復按鈕；狀態訊息在下次按下按鈕或收到 `worksheet:imported` 事件時清除；若回應不是 JSON（例如 requireTeacher 回純文字 403）顯示「失敗：權限不足或登入已過期」，不讓頁面拋出未捕捉錯誤
-- [ ] T009 [P] [US1] 在 `test/writeBack.test.js` 新增整合測試（仿 `test/importClear.test.js`，以 `require.cache` 替換 sheetsService）：正常寫回 → 200 + writtenCount 正確；已公布題目全部無第一名 → 200 + writtenCount:0 且不呼叫 Google；未登入 → 403；學習單未匯入 → 400 `"尚未匯入學習單"`
+- [x] T006 [US1] 在 `src/routes/writeBack.js` 新增 `POST /api/teacher/write-back` 路由：`requireTeacher` → `getWorksheetId()` 為 null 回 400 `"尚未匯入學習單"` → `WriteBackQueue.enqueue(task)` 等待 → `buildPayload(getPublished())` 取得 `{ entries, writtenCount }` → 若 entries 為空回 200 `{ok:true,writtenCount:0}`（finally 通知佇列）→ `createSheetsWriteClient(keyPath)` → `execute(spreadsheetId, entries, sheetsWriteClient)` → 200 `{ok:true, writtenCount: N}`；finally 通知佇列換下一個
+- [x] T007 [US1] 在 `src/server.js` 掛載 writeBackRouter（`app.use(require('./routes/writeBack'))`）
+- [x] T008 [P] [US1] 在 `public/teacher/console.html` 新增「寫回 Google Sheet」按鈕；以 `textContent` 顯示狀態訊息：按下後顯示「寫入中」並停用按鈕；成功顯示「完成，已寫入 N 題」；失敗顯示「失敗：<error>」並恢復按鈕；狀態訊息在下次按下按鈕或收到 `worksheet:imported` 事件時清除；若回應不是 JSON（例如 requireTeacher 回純文字 403）顯示「失敗：權限不足或登入已過期」，不讓頁面拋出未捕捉錯誤
+- [x] T009 [P] [US1] 在 `test/writeBack.test.js` 新增整合測試（仿 `test/importClear.test.js`，以 `require.cache` 替換 sheetsService）：正常寫回 → 200 + writtenCount 正確；已公布題目全部無第一名 → 200 + writtenCount:0 且不呼叫 Google；未登入 → 403；學習單未匯入 → 400 `"尚未匯入學習單"`
 
 **Checkpoint**: US1 完整功能可用，`npm test` 全部通過。
 
