@@ -35,8 +35,8 @@
 - [x] T005 在 `src/services/writeBackService.js` 新增 `execute(spreadsheetId, entries, sheetsWriteClient)`：用 `withRetry` 包住 `sheetsWriteClient.spreadsheets.values.batchUpdate`，`valueInputOption: 'RAW'`，一次送出所有 CellWriteEntry；若 `entries` 為空直接 return，不呼叫 Google
 
 - [x] T025 [P] 在 `test/writeBack.test.js` 新增 writeBackService 單元測試（直接 require，傳入假 client，不需 require.cache）：`toCellNotation(0,0)` = `'A1'`、`(0,25)` = `'Z1'`、`(0,26)` = `'AA1'`、`(5,3)` = `'D6'`；`buildPayload` 單題一筆 CellWriteEntry、題組依 subLabel 配對兩筆、無第一名的題目不產生資料且不計入 `writtenCount`；`execute` 以假 client 驗證 batchUpdate 收到 `valueInputOption:'RAW'` 與正確 `data`；`entries` 為空時 `execute` 不呼叫 batchUpdate（需 T003–T005 完成）
-- [ ] T030 修改 `src/services/writeBackService.js` 的 `buildPayload`：寫入文字依格式「【學號_組別】：答案」組出；學號取自 `getFinalFirst(qn).studentId`，組別取自 `getFinalFirst(qn).group`；group 為空時格式為「【學號】：答案」；判斷第一個作答格使用 `answerCells` 陣列索引 0（與 `subLabel` 配對後的 `thisEntries[0]`），其餘小題只寫答案文字
-- [ ] T031 [P] 修改 `test/writeBack.test.js`：既有 `buildPayload` 與 API 整合測試的測試資料補上 `group` 欄位，預期寫入值改為新格式（`'【學號_組別】：答案'`）；新增測試：題組只有第一個作答格含前綴，第二格只有答案文字；group 為空時格式為「【學號】：答案」
+- [x] T030 修改 `src/services/writeBackService.js` 的 `buildPayload`：寫入文字依格式「【學號_組別】：答案」組出；學號取自 `getFinalFirst(qn).studentId`，組別取自 `getFinalFirst(qn).group`；group 為空時格式為「【學號】：答案」；判斷第一個作答格使用 `answerCells` 陣列索引 0（與 `subLabel` 配對後的 `thisEntries[0]`），其餘小題只寫答案文字
+- [x] T031 [P] 修改 `test/writeBack.test.js`：既有 `buildPayload` 與 API 整合測試的測試資料補上 `group` 欄位，預期寫入值改為新格式（`'【學號_組別】：答案'`）；新增測試：題組只有第一個作答格含前綴，第二格只有答案文字；group 為空時格式為「【學號】：答案」
 
 **Checkpoint**: writeBackService 就緒，US1 實作可開始。
 
