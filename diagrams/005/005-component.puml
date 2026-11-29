@@ -1,0 +1,66 @@
+@startuml 005-component
+skinparam componentStyle rectangle
+skinparam defaultFontName "Noto Sans TC"
+skinparam ArrowColor #555555
+skinparam BackgroundColor white
+
+package "瀏覽器（教師）" {
+  [console.html]
+}
+
+package "Express Server" {
+  package "Middleware" {
+    [requireTeacher]
+  }
+
+  package "Routes" {
+    [routes/questions.js]
+    [WriteBackRoute <<new>>]
+  }
+
+  package "Services" {
+    [sheetsService\n(createSheetsClient / withRetry\ncreateSheetsWriteClient <<new>>)]
+    [writeBackService <<new>>]
+  }
+}
+
+package "Store（in-memory）" {
+  storage [store/questions.js]
+  storage [store/activityPhase.js]
+  storage [store/ranking.js]
+  storage [WriteBackJobStore <<new>>]
+}
+
+database "Google Sheets API" as GSheets
+
+' 教師端 REST
+[console.html] --> [routes/questions.js] : POST /api/teacher/import\nGET /api/teacher/questions
+[console.html] --> [WriteBackRoute <<new>>] : POST /api/teacher/write-back <<new>>
+
+' Middleware 保護
+[routes/questions.js] ..> [requireTeacher]
+[WriteBackRoute <<new>>] ..> [requireTeacher]
+
+' WriteBackRoute 依賴
+[WriteBackRoute <<new>>] --> [WriteBackJobStore <<new>>] : 建立 / 查詢 Job 狀態
+[WriteBackRoute <<new>>] --> [writeBackService <<new>>] : 執行批次寫入
+[WriteBackRoute <<new>>] --> [store/activityPhase.js] : getPublished()
+[WriteBackRoute <<new>>] --> [store/questions.js] : getWorksheetId()
+[writeBackService <<new>>] --> [store/ranking.js] : getFinalFirst(qn)
+[writeBackService <<new>>] --> [store/questions.js] : get(qn).answerCells
+[writeBackService <<new>>] --> [sheetsService\n(createSheetsClient / withRetry\ncreateSheetsWriteClient <<new>>)] : 呼叫 createSheetsWriteClient\n並沿用 withRetry
+[writeBackService <<new>>] --> [GSheets] : spreadsheets.values.batchUpdate\n（批次寫入，原子性）
+
+note right of [WriteBackJobStore <<new>>]
+  isWriting: boolean
+  同一時間只允許一個寫入中請求
+  POST 同步等待完成後才回應
+end note
+
+note right of [sheetsService\n(createSheetsClient / withRetry\ncreateSheetsWriteClient <<new>>)]
+  createSheetsWriteClient：scope = spreadsheets（讀寫）
+  withRetry：4xx（含 403、404、429）不重試
+  其他錯誤最多重試 2 次、間隔 2 秒
+end note
+
+@enduml
