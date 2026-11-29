@@ -70,6 +70,7 @@
       <ul class="question-list" id="questions-list"></ul>
     </div>
   </main>
+  <script src="/socket.io/socket.io.js"></script>
   <script>
     const statusLabel = { CLOSED: '尚未開放', OPEN: '開放中', FINISHED: '已結束' };
 
@@ -88,12 +89,19 @@
       el.style.display = msg ? '' : 'none';
     }
 
+    function firstLabelText(first, firstConfirmed) {
+      if (!first) return '尚無回答';
+      const prefix = firstConfirmed ? '第一名' : '暫定第一名';
+      return `${prefix}：${first.studentId}（第 ${first.group} 組）`;
+    }
+
     // 渲染題目列表 (T025)
     function renderQuestions(questions) {
       const list = document.getElementById('questions-list');
       list.innerHTML = '';
       for (const q of questions) {
         const li = document.createElement('li');
+        li.dataset.qn = q.questionNumber;
         const badge = document.createElement('span');
         badge.className = `status-badge status-${q.status}`;
         badge.textContent = statusLabel[q.status] ?? q.status;
@@ -117,6 +125,12 @@
         li.appendChild(openBtn);
         li.appendChild(finishBtn);
         li.appendChild(viewBtn);
+
+        const firstSpan = document.createElement('span');
+        firstSpan.className = 'first-label';
+        firstSpan.textContent = firstLabelText(q.first ?? null, q.firstConfirmed ?? false);
+        li.appendChild(firstSpan);
+
         list.appendChild(li);
       }
     }
@@ -302,6 +316,21 @@
     // 頁面載入時初始化
     loadWorksheets();
     loadQuestions();
+
+    // FR-022：socket.io 即時更新第一名
+    const socket = io();
+
+    socket.on('answers:batch', ({ questionNumber, first, firstConfirmed }) => {
+      const li = document.querySelector(`li[data-qn="${questionNumber}"]`);
+      if (!li) return;
+      const span = li.querySelector('.first-label');
+      if (!span) return;
+      span.textContent = firstLabelText(first, firstConfirmed);
+    });
+
+    socket.on('question:finish', () => { loadQuestions(); });
+
+    socket.on('worksheet:imported', () => { loadQuestions(); });
 
     // 每 60 秒輪詢一次，Session 過期時自動導向（FR-015）
     setInterval(async () => {

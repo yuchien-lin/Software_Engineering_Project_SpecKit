@@ -69,8 +69,9 @@ if (socket.data.role === 'teacher') {
 
 `first` 為 `null` 表示尚無有效回答。`firstConfirmed: false` 表示 OPEN（暫定），`true` 表示 FINISHED（確定）。
 
-**前端行為**（`public/teacher/question.html`）：
-- 收到後更新回答列表與暫定第一名顯示
+**前端行為**（`public/teacher/question.html`、`public/teacher/console.html`）：
+- `question.html`：收到後更新回答列表與暫定第一名顯示
+- `console.html`：收到後只更新該題列表項目的第一名標示（不重新載入整個列表）
 - 若 `first !== null` 且 `firstConfirmed === false`，顯示「暫定第一名」標示
 - 收到 `question:finish` 且題號相同時，重新呼叫 `GET /api/teacher/questions/:qn/answers`，讓 `first.firstConfirmed` 變 `true`，顯示「第一名」（計時器已停止）
 

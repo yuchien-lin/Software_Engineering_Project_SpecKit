@@ -125,13 +125,38 @@
 
 ## 修改路由
 
-### GET /api/teacher/questions（已存在，無行為改變）
+### GET /api/teacher/questions（修改：每題加入 first、firstConfirmed，FR-022）
 
-現有回應已包含 `worksheetId`：
+每題用 `answersBatchService.buildAnswerList(qn)` 取得 first、firstConfirmed 後一併回傳：
 ```json
-{ "ok": true, "worksheetId": "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgVE2upms", "questions": [...] }
+{
+  "ok": true,
+  "worksheetId": "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgVE2upms",
+  "questions": [
+    {
+      "questionNumber": "1",
+      "status": "OPEN",
+      "answerCells": [...],
+      "first": { "studentId": "S001", "group": 3, "adjudicatedAtMs": 1735000000000 },
+      "firstConfirmed": false
+    }
+  ]
+}
 ```
-`console.html` 修改後會用 `worksheetId` 自動選回對應的學習單下拉選項（FR-020）。
+`first` 為 `null` 時表示尚無有效回答；`firstConfirmed: false` 為 OPEN（暫定），`true` 為 FINISHED（確定）。
+`console.html` 修改後會用 `worksheetId` 自動選回對應的學習單下拉選項（FR-020），並顯示每題第一名（FR-022）。
+
+---
+
+### PATCH /api/teacher/questions/:questionNumber/open（修改：開題後啟動彙整計時器，FR-022）
+
+現有行為不變，新增：開題成功後呼叫 `answersBatchService.start(qn, io)` 啟動該題的 300 ms 彙整計時器（若計時器已存在則跳過）。
+
+---
+
+### PATCH /api/teacher/questions/open-all（修改：每題開題後啟動計時器，FR-022）
+
+現有行為不變，新增：每一題成功切換為 OPEN 後呼叫 `answersBatchService.start(q.questionNumber, io)`。
 
 ---
 

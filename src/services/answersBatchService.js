@@ -61,4 +61,8 @@ function stopAll() {
   timers.clear();
 }
 
-module.exports = { start, stop, stopAll, buildAnswerList };
+function isRunning(qn) {
+  return timers.has(qn);
+}
+
+module.exports = { start, stop, stopAll, buildAnswerList, isRunning };

@@ -68,7 +68,11 @@ router.post('/api/teacher/import', requireTeacher, async (req, res) => {
 
 // T017: GET /api/teacher/questions（依賴 store，不依賴 parser）
 router.get('/api/teacher/questions', requireTeacher, (req, res) => {
-  res.json({ ok: true, worksheetId: store.getWorksheetId(), questions: store.getAll() });
+  const questions = store.getAll().map(q => {
+    const { first, firstConfirmed } = answersBatchService.buildAnswerList(q.questionNumber);
+    return { ...q, first, firstConfirmed };
+  });
+  res.json({ ok: true, worksheetId: store.getWorksheetId(), questions });
 });
 
 // T012: GET /api/teacher/questions/:questionNumber/answers
@@ -94,6 +98,7 @@ router.patch('/api/teacher/questions/open-all', requireTeacher, (req, res) => {
       try {
         store.updateStatus(q.questionNumber, 'OPEN');
         if (io) io.emit('question:open', { questionNumber: q.questionNumber });
+        if (io) answersBatchService.start(q.questionNumber, io);
         opened++;
       } catch {
         // 跳過無法開放的題目
@@ -111,6 +116,7 @@ router.patch('/api/teacher/questions/:questionNumber/open', requireTeacher, (req
     const updated = store.updateStatus(req.params.questionNumber, 'OPEN');
     const io = req.app.get('io');
     if (io) io.emit('question:open', { questionNumber: req.params.questionNumber });
+    if (io) answersBatchService.start(req.params.questionNumber, io);
     res.json({ ok: true, questionNumber: updated.questionNumber, status: updated.status });
   } catch (err) {
     res.status(409).json({ ok: false, error: err.message });
