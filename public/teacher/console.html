@@ -63,9 +63,11 @@
     <div class="section" id="questions-section">
       <h2>題目列表</h2>
       <div id="questions-error" class="error-msg" style="display:none"></div>
-      <div style="margin-bottom:.75rem;display:flex;gap:.5rem;">
+      <div style="margin-bottom:.75rem;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;">
         <button type="button" id="open-all-btn" style="background:#2563eb;color:#fff;border:none;padding:.4rem 1rem;border-radius:4px;cursor:pointer;font-size:.9rem;">全部開放</button>
         <button type="button" id="settle-btn" style="background:#dc2626;color:#fff;border:none;padding:.4rem 1rem;border-radius:4px;cursor:pointer;font-size:.9rem;">結算</button>
+        <button type="button" id="write-back-btn" style="background:#059669;color:#fff;border:none;padding:.4rem 1rem;border-radius:4px;cursor:pointer;font-size:.9rem;">寫回 Google Sheet</button>
+        <span id="write-back-status" style="font-size:.9rem;color:#374151;"></span>
       </div>
       <ul class="question-list" id="questions-list"></ul>
     </div>
@@ -301,6 +303,35 @@
       }
     });
 
+    document.getElementById('write-back-btn').addEventListener('click', async () => {
+      const btn = document.getElementById('write-back-btn');
+      const statusEl = document.getElementById('write-back-status');
+      btn.disabled = true;
+      statusEl.textContent = '寫入中…';
+      try {
+        const res = await fetch('/api/teacher/write-back', { method: 'POST' });
+        let data;
+        const contentType = res.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+          data = await res.json();
+        } else {
+          await res.text();
+          data = null;
+        }
+        if (!data) {
+          statusEl.textContent = '失敗：權限不足或登入已過期';
+        } else if (data.ok) {
+          statusEl.textContent = `完成，已寫入 ${data.writtenCount} 題`;
+        } else {
+          statusEl.textContent = `失敗：${data.error || '未知錯誤'}`;
+        }
+      } catch {
+        statusEl.textContent = '失敗：無法連線至伺服器';
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
     document.getElementById('logout-btn').addEventListener('click', async () => {
       try {
         const res = await fetch('/api/teacher/logout', { method: 'POST' });
@@ -330,7 +361,10 @@
 
     socket.on('question:finish', () => { loadQuestions(); });
 
-    socket.on('worksheet:imported', () => { loadQuestions(); });
+    socket.on('worksheet:imported', () => {
+      loadQuestions();
+      document.getElementById('write-back-status').textContent = '';
+    });
 
     // 每 60 秒輪詢一次，Session 過期時自動導向（FR-015）
     setInterval(async () => {

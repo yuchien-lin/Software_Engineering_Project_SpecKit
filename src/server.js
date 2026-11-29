@@ -8,6 +8,7 @@ const teacherRouter = require('./routes/teacher');
 const studentRouter = require('./routes/student');
 const questionsRouter = require('./routes/questions');
 const settleRouter = require('./routes/settle');
+const writeBackRouter = require('./routes/writeBack');
 const studentsStore = require('./store/students');
 const socketsStore = require('./store/sockets');
 
@@ -36,6 +37,7 @@ app.use(teacherRouter);
 app.use(studentRouter);
 app.use(questionsRouter);
 app.use(settleRouter);
+app.use(writeBackRouter);
 
 // Socket.IO 認證中介層：握手時驗證 Session 有效
 io.use((socket, next) => {

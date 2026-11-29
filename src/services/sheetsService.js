@@ -24,6 +24,16 @@ function createSheetsClient(keyPath) {
   return google.sheets({ version: 'v4', auth });
 }
 
+function createSheetsWriteClient(keyPath) {
+  const resolvedPath = path.resolve(keyPath);
+  const keyFile = JSON.parse(fs.readFileSync(resolvedPath, 'utf8'));
+  const auth = new google.auth.GoogleAuth({
+    credentials: keyFile,
+    scopes: ['https://www.googleapis.com/auth/spreadsheets'],
+  });
+  return google.sheets({ version: 'v4', auth });
+}
+
 // 固定間隔重試（FR-015：最多重試 2 次，每次等待 2 秒）
 // 4xx 錯誤（如 403、404）不重試，直接拋出原始錯誤以保留狀態碼
 async function withRetry(fn, retries = 2, delayMs = 2000) {
@@ -71,4 +81,4 @@ async function listWorksheets(driveClient, folderId) {
   }
 }
 
-module.exports = { createDriveClient, createSheetsClient, withRetry, listWorksheets };
+module.exports = { createDriveClient, createSheetsClient, createSheetsWriteClient, withRetry, listWorksheets };
