@@ -25,13 +25,19 @@ function buildPayload(publishedQns) {
 
     const answerEntries = firstAnswer.content?.entries ?? [];
     const thisEntries = [];
+    const firstCell = question.answerCells[0];
+    const { studentId, group } = firstAnswer;
+    const prefix = group ? `【${studentId}_${group}】：` : `【${studentId}】：`;
 
     for (const answerEntry of answerEntries) {
       const cell = question.answerCells.find(c => c.subLabel === answerEntry.subLabel);
       if (!cell) continue;
+      const text = cell === firstCell
+        ? `${prefix}${answerEntry.text}`
+        : answerEntry.text;
       thisEntries.push({
         range: toCellNotation(cell.rowIndex, cell.columnIndex),
-        values: [[answerEntry.text]],
+        values: [[text]],
       });
     }
 

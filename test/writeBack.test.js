@@ -118,7 +118,7 @@ describe('buildPayload', () => {
     const { entries, writtenCount } = buildPayload(['1']);
     assert.equal(entries.length, 1);
     assert.equal(entries[0].range, 'D3');
-    assert.deepEqual(entries[0].values, [['答案A']]);
+    assert.deepEqual(entries[0].values, [['【stu1】：答案A']]);
     assert.equal(writtenCount, 1);
   });
 
@@ -152,6 +152,55 @@ describe('buildPayload', () => {
     const { entries, writtenCount } = buildPayload(['3']);
     assert.equal(entries.length, 0);
     assert.equal(writtenCount, 0);
+  });
+
+  test('有 group 時，第一格寫入「【學號_組別】：答案」格式', () => {
+    questionsStore.setWorksheet('fake-sheet-id', [
+      { questionNumber: '4', answerCells: [{ subLabel: '', rowIndex: 0, columnIndex: 0 }] },
+    ]);
+    answersStore.save({
+      questionNumber: '4', studentId: '112403001', group: '3', isDuplicate: false,
+      adjudicatedAt: 1, serialNumber: 1,
+      content: { entries: [{ subLabel: '', text: 'TCP' }] },
+    });
+    rankingStore.finalizeRanking('4');
+    const { entries } = buildPayload(['4']);
+    assert.deepEqual(entries[0].values, [['【112403001_3】：TCP']]);
+  });
+
+  test('題組：第一個作答格有前綴，其他小題只寫答案文字', () => {
+    questionsStore.setWorksheet('fake-sheet-id', [{
+      questionNumber: '5',
+      answerCells: [
+        { subLabel: '(1)', rowIndex: 0, columnIndex: 1 },
+        { subLabel: '(2)', rowIndex: 1, columnIndex: 1 },
+      ],
+    }]);
+    answersStore.save({
+      questionNumber: '5', studentId: 'stu2', group: '2', isDuplicate: false,
+      adjudicatedAt: 1, serialNumber: 1,
+      content: { entries: [{ subLabel: '(1)', text: '答案甲' }, { subLabel: '(2)', text: '答案乙' }] },
+    });
+    rankingStore.finalizeRanking('5');
+    const { entries } = buildPayload(['5']);
+    const e1 = entries.find(e => e.range === 'B1');
+    const e2 = entries.find(e => e.range === 'B2');
+    assert.deepEqual(e1.values, [['【stu2_2】：答案甲']]);
+    assert.deepEqual(e2.values, [['答案乙']]);
+  });
+
+  test('組別為空時，格式為「【學號】：答案」', () => {
+    questionsStore.setWorksheet('fake-sheet-id', [
+      { questionNumber: '6', answerCells: [{ subLabel: '', rowIndex: 0, columnIndex: 0 }] },
+    ]);
+    answersStore.save({
+      questionNumber: '6', studentId: 'stu3', group: '', isDuplicate: false,
+      adjudicatedAt: 1, serialNumber: 1,
+      content: { entries: [{ subLabel: '', text: '答案' }] },
+    });
+    rankingStore.finalizeRanking('6');
+    const { entries } = buildPayload(['6']);
+    assert.deepEqual(entries[0].values, [['【stu3】：答案']]);
   });
 });
 
