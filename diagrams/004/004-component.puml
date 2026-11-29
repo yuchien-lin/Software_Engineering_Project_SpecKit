@@ -1,0 +1,82 @@
+@startuml 004-component
+skinparam componentStyle rectangle
+skinparam defaultFontName "Noto Sans TC"
+skinparam ArrowColor #555555
+skinparam BackgroundColor white
+
+package "瀏覽器（教師）" {
+  [console.html]
+  [QuestionDetailPage <<new>>]
+}
+
+package "瀏覽器（學生）" {
+  [questions.html]
+  [answer.html]
+}
+
+package "Express Server" {
+  package "Middleware" {
+    [requireTeacher]
+    [requireStudent]
+    [requireStudentApi]
+  }
+
+  package "Routes" {
+    [routes/questions.js]
+    [routes/student.js]
+    [SettleRoute <<new>>]
+  }
+
+  package "Socket.IO" {
+    [server.js]
+  }
+}
+
+package "Store（in-memory）" {
+  storage [store/questions.js]
+  storage [store/answers.js]
+  storage [store/ranking.js]
+  storage [store/submitQueue.js]
+  storage [ActivityPhase <<new>>]
+}
+
+' 教師端 REST
+[console.html] --> [routes/questions.js] : GET /api/teacher/questions\nPATCH .../open\nPATCH .../finish\nPATCH .../open-all <<new>>
+[console.html] --> [SettleRoute <<new>>] : POST /api/teacher/settle <<new>>
+[QuestionDetailPage <<new>>] --> [routes/questions.js] : GET /api/teacher/questions/:qn/answers <<new>>
+
+' 學生端 REST
+[questions.html] --> [routes/student.js] : GET /api/student/questions
+[answer.html] --> [routes/student.js] : POST /api/student/answers
+
+' Middleware 保護
+[routes/questions.js] ..> [requireTeacher]
+[SettleRoute <<new>>] ..> [requireTeacher]
+[routes/student.js] ..> [requireStudentApi]
+
+' Socket.IO push
+[server.js] --> [questions.html] : question:open\nquestion:finish\nsettle:published <<new>>
+[server.js] --> [answer.html] : question:finish
+[server.js] --> [QuestionDetailPage <<new>>] : answers:batch <<new>>（教師專用 room）
+
+' Routes → Store
+[routes/questions.js] --> [store/questions.js]
+[routes/questions.js] --> [store/answers.js]
+[routes/questions.js] --> [store/submitQueue.js]
+[routes/questions.js] --> [store/ranking.js]
+[SettleRoute <<new>>] --> [store/questions.js]
+[SettleRoute <<new>>] --> [store/submitQueue.js]
+[SettleRoute <<new>>] --> [store/ranking.js]
+[SettleRoute <<new>>] --> [ActivityPhase <<new>>]
+[routes/student.js] --> [store/questions.js]
+[routes/student.js] --> [store/answers.js]
+[routes/student.js] --> [store/ranking.js]
+[routes/student.js] --> [ActivityPhase <<new>>]
+
+note right of [ActivityPhase <<new>>]
+  isSettling() / setSettling(flag)
+  markPublished(questionNumbers)
+  getPublished()
+end note
+
+@enduml

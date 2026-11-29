@@ -1,0 +1,139 @@
+@startuml 004-sequence
+skinparam defaultFontName "Noto Sans TC"
+skinparam ArrowColor #555555
+skinparam BackgroundColor white
+skinparam SequenceBoxBackgroundColor #f8f8f8
+
+actor 教師
+actor 學生
+participant "console.html" as Console
+participant "QuestionDetailPage <<new>>" as Detail
+participant "questions.html" as Questions
+participant "answer.html" as Answer
+participant "routes/questions" as QRoute
+participant "routes/student" as SRoute
+participant "SettleRoute <<new>>" as Settle
+participant "ActivityPhase <<new>>" as Phase
+participant "store/questions" as QStore
+participant "store/answers" as AStore
+participant "store/ranking" as Rank
+participant "store/submitQueue" as Queue
+participant "Socket.IO (server.js)" as IO
+
+== 第一段：逐題開始／停止與全部開放 ==
+
+教師 -> Console : 點「開始」（題目狀態：尚未開放）
+Console -> QRoute : PATCH /api/teacher/questions/:qn/open
+QRoute -> QStore : updateStatus(qn, 'OPEN')
+QRoute -> IO : io.emit('question:open', {questionNumber})
+IO --> Questions : question:open
+Questions -> Questions : 更新按鈕→可作答（開放中）
+QRoute --> Console : {ok:true}
+Console -> QRoute : GET /api/teacher/questions
+QRoute --> Console : questions[]（狀態：開放中）
+
+教師 -> Console : 點「停止」（題目狀態：開放中）
+Console -> QRoute : PATCH /api/teacher/questions/:qn/finish
+QRoute -> QStore : updateStatus(qn, 'FINISHED')
+QRoute -> IO : io.emit('question:finish', {questionNumber})
+IO --> Questions : question:finish
+Questions -> Questions : 更新按鈕→已結束
+QRoute -> Queue : submitQueue.processAll()
+Queue -> AStore : adjudicatedAt = receivedAtHr + 0n
+QRoute -> Rank : finalizeRanking(qn)
+QRoute --> Console : {ok:true}
+
+教師 -> Console : 點「全部開放」<<new>>
+Console -> QRoute : PATCH /api/teacher/questions/open-all <<new>>
+loop 每一題 CLOSED 題目 <<new>>
+  QRoute -> QStore : updateStatus(qn, 'OPEN')
+  QRoute -> IO : io.emit('question:open', {questionNumber})
+  IO --> Questions : question:open
+end
+Questions -> Questions : 所有尚未開放→開放中
+QRoute --> Console : {ok:true} <<new>>
+Console -> QRoute : GET /api/teacher/questions
+QRoute --> Console : questions[]（所有題目開放中）
+
+== 第二段：題目詳細頁批次推送與暫定第一名 ==
+
+教師 -> Console : 點「查看」（進入題目詳細頁）<<new>>
+Console -> Detail : 開啟題目詳細頁 <<new>>
+Detail -> QRoute : GET /api/teacher/questions/:qn/answers <<new>>
+QRoute -> AStore : getAllByQuestion(qn)
+QRoute -> Rank : getProvisionalFirst(qn)
+QRoute --> Detail : {answers[], provisionalFirst} <<new>>
+
+note over IO
+  題目開放中時，每 0.2～0.5 秒彙整一次
+  推送給教師專用 room <<new>>
+end note
+
+IO --> Detail : answers:batch <<new>>（教師專用 room）
+Detail -> Detail : 更新答題列表與暫定第一名 <<new>>
+
+== 第三段：結算流程 ==
+
+教師 -> Console : 點「結算」<<new>>
+Console -> Settle : POST /api/teacher/settle <<new>>
+
+note over Settle
+  檢查是否正在結算（isSettling）<<new>>
+  若正在結算 → 409
+end note
+
+Settle -> Phase : setSettling(true) <<new>>
+loop 每一題 OPEN 題目 <<new>>
+  Settle -> QStore : updateStatus(qn, 'FINISHED') <<new>>
+  Settle -> IO : io.emit('question:finish', {questionNumber})
+  IO --> Questions : question:finish
+  Settle -> Queue : processAll() <<new>>
+  Queue -> AStore : adjudicatedAt = receivedAtHr + 0n
+  Settle -> Rank : finalizeRanking(qn) <<new>>
+end
+Settle -> Phase : markPublished(questionNumbers) <<new>>
+Settle -> IO : io.emit('settle:published', {results}) <<new>>
+IO --> Questions : settle:published <<new>>
+Questions -> Questions : 顯示結算結果 <<new>>
+Settle -> Phase : setSettling(false) <<new>>
+Settle --> Console : {ok:true, results} <<new>>
+Console -> Console : 顯示結算結果 <<new>>
+
+== 第四段：學生重新整理或重連後拉取完整狀態 ==
+
+學生 -> Questions : 重新整理頁面 / 重連
+Questions -> SRoute : GET /api/student/questions
+SRoute -> QStore : getAll()
+SRoute -> AStore : 查詢該學生所有作答紀錄
+SRoute -> Phase : getPublished() <<new>>
+SRoute -> Rank : getFinalFirst（已公布題目）<<new>>
+SRoute --> Questions : {questions[], publishedResults} <<new>>
+
+Questions -> Questions : 渲染題目列表（狀態同步）
+Questions -> Questions : 在同一畫面顯示已公布題目的結果（若有）<<new>>
+
+note over Questions
+  draft 保留（草稿回填）<<new>>
+  若 localStorage 有未送出草稿
+  且題目仍為開放中，回填輸入框
+end note
+
+== 第五段：重新整理後狀態還原 ==
+
+教師 -> Console : 重新整理控制台
+Console -> QRoute : GET /api/teacher/questions
+QRoute --> Console : {questions[], worksheetId}（FR-020）
+Console -> Console : 依 worksheetId 選回學習單
+
+教師 -> Detail : 重新整理題目詳細頁 <<new>>
+Detail -> QRoute : GET /api/teacher/questions/:qn/answers <<new>>
+QRoute -> AStore : getAllByQuestion(qn)
+QRoute -> Rank : getProvisionalFirst(qn)
+QRoute --> Detail : {answers[], provisionalFirst} <<new>>
+
+學生 -> Answer : 重新整理作答頁
+Answer -> Answer : 從 localStorage 還原未送出的答案（FR-019）
+Answer -> SRoute : GET /api/student/questions
+SRoute --> Answer : {questions[]}（確認題目狀態仍為 OPEN）
+
+@enduml
