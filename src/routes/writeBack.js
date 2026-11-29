@@ -6,6 +6,7 @@ const questionsStore = require('../store/questions');
 const activityPhase = require('../store/activityPhase');
 const writeBackQueue = require('../store/writeBackQueue');
 const config = require('../config');
+const activityLock = require('../store/activityLock');
 
 const router = express.Router();
 
@@ -29,6 +30,7 @@ router.post('/api/teacher/write-back', requireTeacher, async (req, res) => {
 
       const sheetsWriteClient = createSheetsWriteClient(config.googleKeyPath);
       await execute(spreadsheetId, entries, sheetsWriteClient);
+      activityLock.lock();
       res.json({ ok: true, writtenCount });
     });
   } catch (err) {

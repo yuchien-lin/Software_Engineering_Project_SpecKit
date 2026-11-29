@@ -1,0 +1,240 @@
+@startuml 006-sequence
+title 時序圖：額外功能（006-extra-features）
+
+skinparam defaultFontName "Noto Sans TC"
+skinparam sequenceArrowThickness 1.5
+skinparam sequenceLifeLineBorderColor #888888
+skinparam sequenceParticipantBorderColor #888888
+skinparam noteBackgroundColor #FFFDE7
+skinparam sequenceGroupBackgroundColor #F5F5F5
+
+' ══════════════════════════════
+' 全域 participant 宣告（所有段落共用）
+' ══════════════════════════════
+participant "教師瀏覽器" as Teacher
+participant "學生瀏覽器" as Student
+participant "routes/questions\n(現有)" as RouteQ
+participant "routes/student\n(現有)" as RouteS
+participant "routes/extras\n(NEW)" as RouteE
+participant "routes/writeBack\n(現有)" as RouteW
+participant "routes/settle\n(現有)" as RouteSettle
+participant "store/questions\n(現有)" as SQ
+participant "store/answers\n(現有)" as SA
+participant "store/submitQueue\n(現有・修改)" as SSQ
+participant "store/ranking\n(現有・修改)" as SR
+participant "store/serial\n(現有)" as SER
+participant "store/activityPhase\n(現有)" as AP
+participant "store/countdown\n(NEW)" as SCNT
+participant "store/fairness\n(NEW)" as SFR
+participant "store/groupScore\n(NEW)" as SGS
+participant "store/activityLock\n(NEW)" as SAL
+participant "store/rejections\n(NEW)" as SRJ
+participant "answersBatchService\n(現有)" as ABS
+participant "countdownService\n(NEW)" as CDS
+participant "scoreService\n(NEW)" as SCRS
+participant "csvExportService\n(NEW)" as CSVE
+participant "rejectionService\n(NEW)" as REJS
+participant "writeBackService\n(現有)" as WBS
+participant "Socket.IO" as IO
+
+' ══════════════════════════════════════════════════════
+' 段落 1：匯出 CSV
+' ══════════════════════════════════════════════════════
+group 段落 1：匯出 CSV
+
+Teacher -> RouteE : GET /api/teacher/export-csv
+RouteE -> CSVE : buildRows(SA, SQ, SR, SRJ)
+CSVE -> SQ : getAll()
+loop 每一題
+  CSVE -> SA : getAllByQuestion(qn)
+  CSVE -> SR : getFinalFirst(qn)
+  note right : getFinalFirst 已跳過被駁回的回答\n（修改後自動反映）
+end loop
+CSVE --> RouteE : CsvRow[]
+RouteE -> CSVE : toCsvBuffer(rows)
+note right : UTF-8 BOM；是/否布林值\n題組答案格式：(1) 答案；(2) 答案
+CSVE --> RouteE : Buffer
+RouteE --> Teacher : 200 Content-Disposition: attachment; filename=answers.csv
+
+end group
+
+' ══════════════════════════════════════════════════════
+' 段落 2：倒數計時開始 → 時間到自動停止 / 手動停止
+' ══════════════════════════════════════════════════════
+group 段落 2：倒數計時開始 → 自動停止與手動停止
+
+note over Teacher : 教師於題目列表「開始」按鈕旁下拉選單選 30 秒
+
+Teacher -> RouteQ : PATCH /api/teacher/questions/:qn/open\n{ timeLimitSec: 30 }
+RouteQ -> SQ : updateStatus(qn, OPEN)
+RouteQ -> ABS : start(qn, io)
+RouteQ -> CDS : startFor(qn, 30, io)
+CDS -> SCNT : start(qn, 30, startedAtMs, onExpire)
+RouteQ -> IO : emit("question:open", { qn, timeLimitSec: 30, startedAtMs })
+IO --> Teacher : question:open（教師畫面顯示倒數）
+IO --> Student : question:open（學生畫面顯示倒數）
+RouteQ --> Teacher : 200 { ok: true }
+
+note over SCNT : 30 秒後 onExpire() 觸發（時間到自動停止）
+
+SCNT -> CDS : onExpire(qn)
+CDS -> SQ : updateStatus(qn, FINISHED)
+CDS -> IO : emit("question:finish", { qn })
+CDS -> SSQ : processAll()
+note right of SSQ : adjudicatedAt = receivedAtHr\n+ BigInt(answer.delayMs) * 1_000_000n
+CDS -> SR : finalizeRanking(qn)
+CDS -> ABS : stop(qn)
+CDS -> SCRS : recompute(io)
+note right : 停止後重算計分板並推送
+
+alt 教師手動停止（倒數尚未結束）
+  Teacher -> RouteQ : PATCH /api/teacher/questions/:qn/finish
+  RouteQ -> SQ : updateStatus(qn, FINISHED)
+  RouteQ -> IO : emit("question:finish", { qn })
+  RouteQ -> SSQ : processAll()
+  RouteQ -> SR : finalizeRanking(qn)
+  RouteQ -> ABS : stop(qn)
+  RouteQ -> CDS : cancelFor(qn)
+  note right of RouteQ : cancelFor 清除 countdown store\n中的到期回呼
+  RouteQ -> SCRS : recompute(io)
+  RouteQ --> Teacher : 200 { ok: true }
+end alt
+
+note over Teacher : 教師按「全部開放」（各題用各自時限）
+
+Teacher -> RouteQ : PATCH /api/teacher/questions/open-all\n{ timeLimits: { qn1: 30, qn2: 60, … } }
+loop 每一題（CLOSED 狀態）
+  RouteQ -> SQ : updateStatus(qn, OPEN)
+  RouteQ -> IO : emit("question:open", { qn, timeLimitSec, startedAtMs })
+  RouteQ -> ABS : start(qn, io)
+  RouteQ -> CDS : startFor(qn, timeLimitSec, io)
+  note right : 未設定時限的題目 timeLimitSec 為 null\n不啟動倒數
+end loop
+RouteQ --> Teacher : 200 { ok: true, opened }
+
+end group
+
+' ══════════════════════════════════════════════════════
+' 段落 3：公平搶答 — 收件時計算 delayMs，processAll 注入 adjudicatedAt
+' ══════════════════════════════════════════════════════
+group 段落 3：公平搶答 — 收件時計算延遲，排名依判定時間再依流水號
+
+Student -> RouteS : POST /api/student/answers { qn, content }
+RouteS -> SER : next() → serialNumber
+note right : receivedAtHr = hrtime.bigint()
+RouteS -> SFR : isEnabled(), getDelayPerWinSec()
+alt 公平搶答開啟
+  note over RouteS : 即時計算該組已確定且未被駁回的第一名數
+  loop 所有已完成題目
+    RouteS -> SR : getFinalFirst(qn)
+    note right : getFinalFirst 自動跳過被駁回\n統計 group === student.group 的數量
+  end loop
+  note over RouteS : delayMs = groupWins × delayPerWinSec × 1000\n存入 answer.delayMs（收件當下鎖定，不重算）
+else 公平搶答關閉
+  note over RouteS : answer.delayMs = 0
+end alt
+RouteS -> SA : save(answer)
+RouteS -> SSQ : enqueue(answer)
+RouteS --> Student : 200 { ok: true, result: RECEIVED }
+
+note over SSQ : setImmediate → processAll()
+
+SSQ -> SSQ : 依 serialNumber 排序後逐筆處理
+note right of SSQ : adjudicatedAt = receivedAtHr\n+ BigInt(answer.delayMs) * 1_000_000n\n（重複提交者標記 isDuplicate，不計入排名）
+
+note over SA : 排名依 adjudicatedAt 升冪，相同則依 serialNumber 升冪
+
+end group
+
+' ══════════════════════════════════════════════════════
+' 段落 4：駁回、取消駁回、計分板重算與鎖定
+' ══════════════════════════════════════════════════════
+group 段落 4：駁回、取消駁回、計分板重算與鎖定
+
+note over Teacher : 題目已停止；活動未鎖定
+
+Teacher -> RouteE : POST /api/teacher/questions/:qn/reject\n{ serialNumber }
+RouteE -> SAL : isLocked()
+alt 活動已鎖定
+  RouteE --> Teacher : 409 { ok: false, error: "活動已鎖定" }
+else 未鎖定
+  RouteE -> REJS : reject(qn, serialNumber, io)
+  REJS -> SRJ : reject(qn, serialNumber)
+  note right : ranking.getFinalFirst(qn) 自動跳過此筆\n下一筆有效回答成為新第一名
+  REJS -> SCRS : recompute(io)
+  SCRS -> SGS : recompute(rankingStore, rejectionsStore)
+  SCRS -> IO : emit("score:update", { scores })
+  IO --> Teacher : score:update（教師計分板即時更新）
+  alt 結算已公布（activityPhase.getPublished() 包含 qn）
+    SCRS -> AP : getPublished()
+    SCRS -> IO : emit("settle:updated", { results, scores })
+    IO --> Student : settle:updated（結果畫面第一名、\n我們組是否搶到、各組分數更新）
+  end alt
+  RouteE --> Teacher : 200 { ok: true }
+end alt
+
+Teacher -> RouteE : POST /api/teacher/questions/:qn/reject-cancel\n{ serialNumber }
+RouteE -> SAL : isLocked()
+alt 活動已鎖定
+  RouteE --> Teacher : 409 { ok: false, error: "活動已鎖定" }
+else 未鎖定
+  RouteE -> REJS : restore(qn, serialNumber, io)
+  REJS -> SRJ : restore(qn, serialNumber)
+  note right : ranking.getFinalFirst(qn) 恢復回傳原第一名
+  REJS -> SCRS : recompute(io)
+  SCRS -> SGS : recompute(rankingStore, rejectionsStore)
+  SCRS -> IO : emit("score:update", { scores })
+  IO --> Teacher : score:update
+  alt 結算已公布
+    SCRS -> IO : emit("settle:updated", { results, scores })
+    IO --> Student : settle:updated
+  end alt
+  RouteE --> Teacher : 200 { ok: true }
+end alt
+
+note over Teacher : 寫回 Google Sheet（成功後鎖定）
+
+Teacher -> RouteW : POST /api/teacher/write-back
+RouteW -> WBS : buildPayload + execute
+alt 寫回成功
+  WBS --> RouteW : ok
+  RouteW -> SAL : lock()
+  note right : 鎖定後駁回 / 取消駁回一律被拒絕
+  RouteW --> Teacher : 200 { ok: true, writtenCount }
+else 寫回失敗
+  WBS --> RouteW : error
+  note right : 活動維持未鎖定
+  RouteW --> Teacher : 502 { ok: false, error }
+end alt
+
+end group
+
+' ══════════════════════════════════════════════════════
+' 段落 5：重新匯入 — 清除分數、取消倒數、解除鎖定、保留公平設定
+' ══════════════════════════════════════════════════════
+group 段落 5：重新匯入學習單
+
+Teacher -> RouteQ : POST /api/teacher/import { spreadsheetId }
+RouteQ -> SQ : setWorksheet(id, questions)
+RouteQ -> ABS : stopAll()
+RouteQ -> SA : clear()
+RouteQ -> SR : clear()
+RouteQ -> SSQ : reset()
+RouteQ -> SER : reset()
+RouteQ -> AP : clearPublished(), nextRound()
+RouteQ -> CDS : cancelAll()
+note right : 所有進行中的倒數立即取消\n不觸發自動停止
+RouteQ -> SGS : clear()
+note right : 各組分數歸零
+RouteQ -> SRJ : clear()
+note right : 駁回記錄清除
+RouteQ -> SAL : unlock()
+note right : 解除鎖定
+note over SFR : 開關與每題延遲秒數保留不變\n（fairness store 不清除）\n組別勝題數為即時計算，無需重設
+RouteQ -> IO : emit("worksheet:imported", { round })
+IO --> Teacher : worksheet:imported
+RouteQ --> Teacher : 200 { ok: true, round, questions }
+
+end group
+
+@enduml

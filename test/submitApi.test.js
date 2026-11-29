@@ -197,3 +197,45 @@ describe('POST /api/student/answers 路由邏輯', () => {
     assert.equal(res._status, 401);
   });
 });
+
+describe('delayMs → adjudicatedAt 計算', () => {
+  it('delayMs=2000 時 adjudicatedAt = receivedAtHr + 2_000_000_000n', () => {
+    ['../src/store/submitQueue', '../src/store/answers', '../src/store/ranking',
+     '../src/store/serial'].forEach(m => { delete require.cache[require.resolve(m)]; });
+    const submitQueue = require('../src/store/submitQueue');
+    const answersStore = require('../src/store/answers');
+    const hr = 1000000n;
+    const answer = {
+      questionNumber: 'Q1', studentId: 'S1', group: 1,
+      content: { entries: [] }, receivedAt: Date.now(), receivedAtHr: hr,
+      serialNumber: 1, adjudicatedAt: null, result: 'RECEIVED',
+      invalidReason: null, isDuplicate: false, delayMs: 2000,
+    };
+    answersStore.save(answer);
+    submitQueue.enqueue(answer);
+    submitQueue.processAll();
+    const ranking = answersStore.getAdjudicatedRanking('Q1');
+    assert.equal(ranking.length, 1);
+    assert.equal(ranking[0].adjudicatedAt, hr + 2_000_000_000n);
+  });
+
+  it('delayMs 未設定時 adjudicatedAt = receivedAtHr', () => {
+    ['../src/store/submitQueue', '../src/store/answers', '../src/store/ranking',
+     '../src/store/serial'].forEach(m => { delete require.cache[require.resolve(m)]; });
+    const submitQueue = require('../src/store/submitQueue');
+    const answersStore = require('../src/store/answers');
+    const hr = 5000000n;
+    const answer = {
+      questionNumber: 'Q1', studentId: 'S1', group: 1,
+      content: { entries: [] }, receivedAt: Date.now(), receivedAtHr: hr,
+      serialNumber: 1, adjudicatedAt: null, result: 'RECEIVED',
+      invalidReason: null, isDuplicate: false,
+    };
+    answersStore.save(answer);
+    submitQueue.enqueue(answer);
+    submitQueue.processAll();
+    const ranking = answersStore.getAdjudicatedRanking('Q1');
+    assert.equal(ranking.length, 1);
+    assert.equal(ranking[0].adjudicatedAt, hr);
+  });
+});

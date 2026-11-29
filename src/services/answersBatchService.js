@@ -1,6 +1,8 @@
 const answersStore = require('../store/answers');
 const rankingModule = require('../store/ranking');
 const questionsStore = require('../store/questions');
+let rejectionsStore;
+try { rejectionsStore = require('../store/rejections'); } catch (_) {}
 
 const timers = new Map();
 
@@ -14,14 +16,17 @@ function buildAnswerList(qn) {
   const firstConfirmed = status === 'FINISHED';
   const answers = adjudicated.map((a, i) => ({
     rank: i + 1,
+    serialNumber: a.serialNumber,
     studentId: a.studentId,
     group: a.group,
     entries: a.content.entries,
     adjudicatedAtMs: Number(a.adjudicatedAt / 1_000_000n),
+    rejected: rejectionsStore ? rejectionsStore.isRejected(qn, a.serialNumber) : false,
   }));
   return {
     answers,
     first: first && first.adjudicatedAt !== null ? {
+      serialNumber: first.serialNumber,
       studentId: first.studentId,
       group: first.group,
       adjudicatedAtMs: Number(first.adjudicatedAt / 1_000_000n),

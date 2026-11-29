@@ -25,7 +25,7 @@ function processAll() {
       answer.isDuplicate = true;
     } else {
       _processedSet.add(key);
-      answer.adjudicatedAt = answer.receivedAtHr + 0n;
+      answer.adjudicatedAt = answer.receivedAtHr + BigInt(answer.delayMs || 0) * 1_000_000n;
       rankingModule.updateProvisionalRanking(answer.questionNumber);
     }
   }

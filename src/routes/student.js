@@ -11,6 +11,11 @@ const answerValidator = require('../services/answerValidator');
 const submitQueue = require('../store/submitQueue');
 const activityPhase = require('../store/activityPhase');
 const rankingModule = require('../store/ranking');
+const fairnessService = require('../services/fairnessService');
+let countdownStore;
+try { countdownStore = require('../store/countdown'); } catch (_) {}
+let groupScore;
+try { groupScore = require('../store/groupScore'); } catch (_) {}
 
 const router = express.Router();
 
@@ -73,11 +78,17 @@ router.get('/api/student/questions', requireStudentApi, (req, res) => {
   const questions = questionsStore.getAll();
   const result = questions.map((q) => {
     const answer = answersStore.findFirst(q.questionNumber, studentId);
+    let remainingSec = null;
+    if (q.status === 'OPEN' && countdownStore) {
+      const remMs = countdownStore.getRemaining(q.questionNumber);
+      if (remMs != null) remainingSec = Math.max(0, remMs / 1000);
+    }
     return {
       questionNumber: q.questionNumber,
       status: q.status,
       answerCells: q.answerCells.map(({ subLabel }) => ({ subLabel })),
       studentStatus: answer ? 'SUBMITTED' : 'NOT_ANSWERED',
+      remainingSec,
     };
   });
   const responseData = { ok: true, round: activityPhase.getRound(), questions: result };
@@ -91,6 +102,7 @@ router.get('/api/student/questions', requireStudentApi, (req, res) => {
         myGroupWon: first !== null && first.group === studentGroup,
       };
     });
+    if (groupScore) responseData.scores = groupScore.getAll();
   }
   return res.json(responseData);
 });
@@ -130,10 +142,12 @@ router.post('/api/student/answers', requireStudentApi, (req, res) => {
   }));
 
   const student = studentsStore.get(studentId);
+  const group = student ? student.group : null;
+  const delayMs = fairnessService.calcDelayMs(group, questionsStore, rankingModule);
   const answer = {
     questionNumber,
     studentId,
-    group: student ? student.group : null,
+    group,
     content: { entries },
     receivedAt,
     receivedAtHr,
@@ -142,6 +156,7 @@ router.post('/api/student/answers', requireStudentApi, (req, res) => {
     result: 'RECEIVED',
     invalidReason: null,
     isDuplicate: false,
+    delayMs,
   };
 
   answersStore.save(answer);
