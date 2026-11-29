@@ -2,12 +2,12 @@
 title 匯入題目與題目開關 — 時序圖
 
 actor 教師 as Teacher
-participant "題目管理頁面" as UI
-participant "題目管理 API\n(後端)" as API
-participant "權限驗證\n中介層" as Auth
-participant "學習單解析服務" as Parser
-participant "雲端試算表\n存取服務" as GSheets
-participant "應用程式資料\n（記憶體 Map）" as DB
+participant "console.html" as UI
+participant "routes/questions.js" as API
+participant "accessControl.requireTeacher" as Auth
+participant "worksheetParser" as Parser
+participant "sheetsService" as GSheets
+participant "store/questions.js" as DB
 
 == 從資料夾選取學習單並匯入 ==
 
@@ -16,6 +16,8 @@ UI -> API : GET /api/teacher/worksheets
 API -> Auth : requireTeacher
 Auth --> API : 通過
 API -> API : 讀取 config.googleFolderId
+API -> GSheets : createDriveClient(config.googleKeyPath)
+GSheets --> API : driveClient
 API -> GSheets : listWorksheets(driveClient, folderId)
 GSheets --> API : Worksheet[]
 API --> UI : { ok, worksheets }
@@ -27,10 +29,12 @@ API -> Auth : requireTeacher
 Auth --> API : 通過
 API -> DB : hasOpenQuestion()
 DB --> API : false
+API -> GSheets : createSheetsClient(config.googleKeyPath)
+GSheets --> API : sheetsClient
 API -> Parser : parseWorksheet({ spreadsheetId, sheetsClient })
-Parser -> GSheets : spreadsheets.values.get
+Parser -> GSheets : withRetry(sheetsClient.spreadsheets.values.get)
 GSheets --> Parser : values[][]
-Parser -> GSheets : spreadsheets.get（取 merges）
+Parser -> GSheets : withRetry(sheetsClient.spreadsheets.get)（取 merges）
 GSheets --> Parser : merges[]
 Parser -> Parser : expandMerges()\nfindHeaderRow()\nparseQuestions()
 Parser --> API : ParsedQuestion[]
@@ -47,8 +51,10 @@ Auth --> API : 通過
 API -> API : 正規式擷取 spreadsheetId
 API -> DB : hasOpenQuestion()
 DB --> API : false
+API -> GSheets : createSheetsClient(config.googleKeyPath)
+GSheets --> API : sheetsClient
 API -> Parser : parseWorksheet({ spreadsheetId, sheetsClient })
-Parser -> GSheets : 同上（values + merges）
+Parser -> GSheets : withRetry(sheetsClient.spreadsheets.values.get)\nwithRetry(sheetsClient.spreadsheets.get)（同上）
 Parser --> API : ParsedQuestion[]
 API -> DB : setWorksheet(spreadsheetId, questions)
 API --> UI : { ok, questions }

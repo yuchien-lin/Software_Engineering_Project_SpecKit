@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>作答頁</title>
+  <style>
+    body { font-family: sans-serif; display: flex; justify-content: center; align-items: flex-start; min-height: 100vh; margin: 0; background: #f0f9ff; padding: 2rem 1rem; box-sizing: border-box; }
+    .card { background: #fff; padding: 2rem; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.1); width: 100%; max-width: 480px; }
+    h1 { margin: 0 0 .5rem; font-size: 1.3rem; }
+    .question-label { font-size: 1rem; color: #374151; margin-bottom: 1.5rem; }
+    .entry { margin-bottom: 1rem; }
+    .entry label { display: block; font-size: .85rem; color: #6b7280; margin-bottom: .3rem; }
+    .entry input { width: 100%; box-sizing: border-box; padding: .6rem .8rem; border: 1px solid #d1d5db; border-radius: 6px; font-size: 1rem; }
+    .entry input:disabled { background: #f3f4f6; }
+    .error-msg { color: #dc2626; font-size: .9rem; margin: .5rem 0; min-height: 1.2em; }
+    .submit-btn { width: 100%; padding: .75rem; background: #16a34a; color: #fff; border: none; border-radius: 6px; font-size: 1rem; cursor: pointer; margin-top: .5rem; }
+    .submit-btn:disabled { background: #9ca3af; cursor: not-allowed; }
+    .status-msg { text-align: center; font-size: 1.1rem; padding: 1.5rem; border-radius: 8px; margin-top: 1rem; }
+    .status-received { background: #dcfce7; color: #15803d; }
+    .status-finished { background: #fee2e2; color: #991b1b; }
+    .status-invalid { background: #fef3c7; color: #92400e; }
+    .status-sending { background: #e0f2fe; color: #0369a1; }
+    .back-link { display: block; margin-top: 1.5rem; text-align: center; color: #3b82f6; text-decoration: none; font-size: .9rem; }
+    .status-overlay { text-align: center; font-size: 1rem; padding: 1rem; border-radius: 8px; margin-top: .75rem; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1 id="question-title">載入中…</h1>
+    <div class="question-label" id="question-label"></div>
+    <div id="form-area"></div>
+    <div id="status-area"></div>
+    <a class="back-link" href="/student/questions">← 返回題目選單</a>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const questionNumber = params.get('questionNumber');
+    let submitted = false;
+
+    const title = document.getElementById('question-title');
+    const formArea = document.getElementById('form-area');
+    const statusArea = document.getElementById('status-area');
+
+    // 最終狀態（已送出／已截止／未計入）：替換 form-area，答案此時已無需保留
+    function showStatus(text, cls) {
+      formArea.innerHTML = `<div class="status-msg ${cls}">${text}</div>`;
+      statusArea.innerHTML = '';
+    }
+
+    // 傳送中／重試／連線中斷：在 status-area 顯示，保留 form-area 與輸入內容
+    function showOverlay(text, cls) {
+      statusArea.innerHTML = `<div class="status-overlay ${cls}">${text}</div>`;
+    }
+
+    function lockAll() {
+      formArea.querySelectorAll('input, button').forEach((el) => { el.disabled = true; });
+    }
+
+    function buildForm(answerCells) {
+      let html = '';
+      answerCells.forEach((cell, i) => {
+        const label = cell.subLabel ? `<label>${cell.subLabel}</label>` : '';
+        html += `<div class="entry">${label}<input type="text" id="entry-${i}" autocomplete="off"></div>`;
+      });
+      html += `<div class="error-msg" id="err-msg"></div>`;
+      html += `<button class="submit-btn" id="submit-btn">搶答！</button>`;
+      formArea.innerHTML = html;
+
+      document.getElementById('submit-btn').addEventListener('click', handleSubmit);
+    }
+
+    function sendWithRetry(entries, retryCount) {
+      const TIMEOUT_MS = 3000;
+      const MAX_RETRIES = 3;
+      const startTime = Date.now();
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+
+      fetch('/api/student/answers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ questionNumber, content: { entries } }),
+        signal: controller.signal,
+      })
+        .then((r) => {
+          clearTimeout(timer);
+          return r.json();
+        })
+        .then((data) => {
+          submitted = true;
+          if (data.result === 'RECEIVED') {
+            showStatus('已送出', 'status-received');
+          } else if (data.result === 'FINISHED') {
+            showStatus('已截止', 'status-finished');
+          } else if (data.result === 'INVALID') {
+            showStatus(`未計入：${data.reason || '格式錯誤'}`, 'status-invalid');
+          } else if (!data.ok && data.redirect) {
+            location.href = data.redirect;
+          }
+        })
+        .catch(() => {
+          clearTimeout(timer);
+          if (retryCount < MAX_RETRIES) {
+            showOverlay(`傳送中…（第 ${retryCount + 1} 次重試）`, 'status-sending');
+            const delay = Math.max(0, TIMEOUT_MS - (Date.now() - startTime));
+            setTimeout(() => sendWithRetry(entries, retryCount + 1), delay);
+          } else {
+            // FR-013：連線中斷時保留輸入框與答案內容，訊息顯示於額外區塊
+            showOverlay('連線中斷，請重新整理頁面', 'status-invalid');
+          }
+        });
+    }
+
+    function handleSubmit() {
+      const inputs = formArea.querySelectorAll('input[type="text"]');
+      const errEl = document.getElementById('err-msg');
+      errEl.textContent = '';
+
+      const entries = [];
+      for (const input of inputs) {
+        const text = input.value;
+        if (!text || text.trim().length === 0) {
+          errEl.textContent = '答案不可空白';
+          return;
+        }
+        if ([...text].length > 300) {
+          errEl.textContent = '答案不可超過 300 字';
+          return;
+        }
+        entries.push({ text });
+      }
+
+      lockAll();
+      showOverlay('傳送中…', 'status-sending');
+      sendWithRetry(entries, 0);
+    }
+
+    // 頁面載入時查詢題目狀態（FR-013a 三情境）
+    if (!questionNumber) {
+      title.textContent = '找不到題目';
+    } else {
+      title.textContent = `第 ${questionNumber} 題`;
+      fetch('/api/student/questions')
+        .then((r) => r.json())
+        .then((data) => {
+          if (!data.ok) {
+            if (data.redirect) location.href = data.redirect;
+            return;
+          }
+          const q = data.questions.find((x) => x.questionNumber === questionNumber);
+          if (!q) {
+            showStatus('找不到指定題目', 'status-finished');
+            return;
+          }
+
+          if (q.studentStatus === 'SUBMITTED') {
+            // FR-013a case 1：已送出
+            showStatus('已送出', 'status-received');
+            submitted = true;
+          } else if (q.status === 'FINISHED') {
+            // FR-013a case 3：已截止
+            showStatus('已截止', 'status-finished');
+          } else if (q.status === 'OPEN') {
+            // FR-013a case 2：可作答，MUST NOT 預填暫存
+            buildForm(q.answerCells);
+          } else {
+            showStatus('此題尚未開放', 'status-finished');
+          }
+        })
+        .catch(() => { location.href = '/student/login'; });
+    }
+
+    // Socket.IO（MUST NOT 監聽 question:open，FR-003）
+    const socket = io();
+
+    // T016: 關題時立即鎖定（FR-027）；MUST NOT 監聽 question:open（FR-003）
+    socket.on('question:finish', ({ questionNumber: qn }) => {
+      if (qn === questionNumber && !submitted) {
+        submitted = true;
+        showStatus('已截止', 'status-finished');
+      }
+    });
+
+    socket.on('session:kicked', (data) => {
+      alert(data && data.reason ? data.reason : '此帳號已從其他裝置登入');
+      location.href = '/student/login';
+    });
+
+    socket.on('session:expired', () => {
+      location.href = '/student/login?expired=1';
+    });
+  </script>
+</body>
+</html>

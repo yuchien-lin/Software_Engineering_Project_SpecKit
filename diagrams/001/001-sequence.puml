@@ -1,0 +1,160 @@
+@startuml 001-sequence
+title 課堂搶答系統 — 登入驗證 時序圖
+
+skinparam defaultFontName "Noto Sans TC"
+
+actor 教師 as Teacher
+actor 學生 as Student
+participant "教師登入頁面\npublic/teacher/login.html" as TLP
+participant "學生登入頁面\npublic/student/login.html" as SLP
+participant "routes/teacher.js\nPOST /api/teacher/login" as TRoute
+participant "routes/student.js\nPOST /api/student/login" as SRoute
+participant "inputValidator" as IV
+participant "teacherAuth\n.verifyTeacher" as TAuth
+participant "studentAuth\n.loginOrReconnect" as SAuth
+participant "sessionManager\ncreateSession / destroyByUserId" as SM
+participant "accessControl\n.requireTeacher / .requireStudent" as AC
+participant "teacherLogout\n.logout" as TLogout
+participant "教師控制台\npublic/teacher/console.html" as TeacherConsole
+participant "學生等待畫面\npublic/student/waiting.html" as StudentWaitingScreen
+
+== 教師登入流程 ==
+
+Teacher -> TLP : 開啟教師登入頁面
+Teacher -> TLP : 輸入帳號與密碼
+TLP -> TLP : 前端驗證（欄位不可為空）
+alt 前端驗證失敗
+  TLP --> Teacher : 顯示「請填寫帳號與密碼」
+else 前端驗證通過
+  TLP -> TRoute : POST /api/teacher/login\n{ account, password }
+  TRoute -> IV : validateTeacherFields(account, password)
+  alt 欄位空白
+    IV --> TRoute : { ok: false, error: '請填寫帳號與密碼' }
+    TRoute --> TLP : 400
+    TLP --> Teacher : 顯示「請填寫帳號與密碼」
+  else 格式通過
+    TRoute -> TAuth : verifyTeacher(account, password)
+    alt 帳號密碼正確
+      TAuth --> TRoute : true
+      TRoute -> SM : createSession(req, userId, 'teacher')
+      TRoute --> TLP : 200 { ok: true } + Session Cookie
+      TLP --> Teacher : 導向教師控制台
+    else 帳號或密碼錯誤
+      TAuth --> TRoute : false
+      TRoute --> TLP : 401 { ok: false, error: '帳號或密碼錯誤' }
+      TLP --> Teacher : 顯示「帳號或密碼錯誤」
+    end
+  end
+end
+
+== 教師控制台存取保護（含 Session 重新整理） ==
+
+Teacher -> AC : GET /teacher/console（含 Session Cookie）
+note right of AC
+  accessControl.requireTeacher
+  直接讀取 req.session（express-session 注入）
+  不呼叫 sessionManager
+end note
+alt Session 有效且 role='teacher'
+  AC --> Teacher : 200 渲染控制台頁面
+else 無 Session（未登入）
+  AC --> Teacher : 302 導向 /teacher/login
+else Session role='student'
+  AC --> Teacher : 403「權限不足」
+else Date.now() > expiresAt（過期）
+  AC --> Teacher : 302 導向 /teacher/login?expired=1\n（登入頁顯示「登入已過期，請重新登入」）
+end
+
+== 學生登入流程 ==
+
+Student -> SLP : 開啟學生登入頁面
+Student -> SLP : 輸入學號（不可空白，上限10字）與組別（正整數）
+SLP -> SLP : 前端格式驗證
+alt 學號超過 10 個字
+  SLP --> Student : 顯示「學號長度不可超過 10 個字」
+else 組別非正整數
+  SLP --> Student : 顯示「組別必須為正整數」
+else 任一欄位空白
+  SLP --> Student : 顯示對應欄位錯誤訊息
+else 前端驗證通過
+  SLP -> SRoute : POST /api/student/login\n{ studentId, group }
+  SRoute -> IV : validateStudentId(studentId)\nvalidateGroup(group)
+  alt 後端格式驗證失敗
+    IV --> SRoute : { ok: false, error: ... }
+    SRoute --> SLP : 400
+    SLP --> Student : 顯示對應錯誤訊息
+  else 格式通過
+    SRoute -> SAuth : loginOrReconnect(studentId, group, sessionStore, req)
+    SAuth -> SAuth : 查詢 students Map 是否存在該學號
+    alt 學號首次登入
+      SAuth -> SAuth : students.set(studentId, { group, connectionStatus:'waiting', firstLoginAt })
+      SAuth -> SM : createSession(req, studentId, 'student')
+      SAuth --> SRoute : { ok: true, studentId, group }
+      SRoute --> SLP : 200 + Session Cookie
+      SLP --> Student : 導向等待畫面
+    else 學號已存在，組別相同（重新連線）
+      SAuth -> SM : destroyByUserId(sessionStore, studentId)
+      SAuth -> SM : createSession(req, studentId, 'student')
+      SAuth --> SRoute : { ok: true, studentId, group, reconnected: true }
+      SRoute --> SLP : 200 + 新 Session Cookie
+      SLP --> Student : 導向等待畫面（作答紀錄保留）
+    else 學號已存在，組別不同
+      SAuth --> SRoute : { ok: false, error: '此學號已登記為第 N 組，不可換組', registeredGroup: N }
+      SRoute --> SLP : 409
+      SLP --> Student : 顯示「此學號已登記為第 N 組，不可換組」
+    end
+  end
+end
+
+== 學生等待畫面（重新整理維持登入） ==
+
+Student -> AC : GET /student/waiting（含 Session Cookie）
+note right of AC
+  accessControl.requireStudent
+  直接讀取 req.session
+end note
+alt Session 有效且 role='student'
+  AC --> Student : 200 渲染等待畫面
+else Session 無效或過期
+  AC --> Student : 302 導向 /student/login 或 /student/login?expired=1
+end
+
+== 教師登出流程（FR-017） ==
+
+Teacher -> TeacherConsole : 點擊「登出」按鈕
+TeacherConsole -> TRoute : POST /api/teacher/logout（含 Session Cookie）
+TRoute -> AC : accessControl.requireTeacher（中介層）
+AC --> TRoute : Session 有效，呼叫 next()
+TRoute -> TLogout : logout(req, res)
+TLogout -> SM : destroySession(req)
+SM --> TLogout : Promise resolved
+TLogout --> TeacherConsole : 200 { ok: true }
+TeacherConsole --> Teacher : 導向教師登入頁
+note right of TLogout
+  學生 Session 不受影響
+  學生等待狀態保持不變
+end note
+
+== 學生關閉分頁（FR-018） ==
+
+Student -> StudentWaitingScreen : 關閉瀏覽器分頁
+note right of Student
+  學生無登出按鈕
+  Session 保留至 4 小時到期
+  重新開啟頁面時按重新連線處理
+end note
+
+== 同學號從第二個裝置登入 ==
+
+Student -> SLP : 第二個裝置提交相同學號與相同組別
+SLP -> SRoute : POST /api/student/login
+SRoute -> SAuth : loginOrReconnect(studentId, group, sessionStore, req)
+SAuth -> SAuth : 查詢 sockets Map 取得舊 socket
+SAuth -> SAuth : 向舊 socket 發送 session:kicked
+SAuth -> SM : destroyByUserId(sessionStore, studentId)（踢除舊 Session）
+SAuth -> SM : createSession(req, studentId, 'student')（建立新 Session）
+SAuth --> SRoute : { ok: true, reconnected: true }
+SRoute --> SLP : 200 + 新 Session Cookie
+SLP --> Student : 顯示等待畫面
+
+@enduml

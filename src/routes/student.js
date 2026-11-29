@@ -3,7 +3,12 @@ const path = require('path');
 const { validateStudentId, validateGroup } = require('../services/inputValidator');
 const { loginOrReconnect } = require('../services/studentAuth');
 const studentsStore = require('../store/students');
-const { requireStudent } = require('../middleware/accessControl');
+const { requireStudent, requireStudentApi } = require('../middleware/accessControl');
+const questionsStore = require('../store/questions');
+const answersStore = require('../store/answers');
+const serial = require('../store/serial');
+const answerValidator = require('../services/answerValidator');
+const submitQueue = require('../store/submitQueue');
 
 const router = express.Router();
 
@@ -58,9 +63,91 @@ router.post('/api/student/login', async (req, res) => {
   return res.json(payload);
 });
 
+// GET /api/student/questions（T010）
+router.get('/api/student/questions', requireStudentApi, (req, res) => {
+  const studentId = req.session.userId;
+  const questions = questionsStore.getAll();
+  const result = questions.map((q) => {
+    const answer = answersStore.findFirst(q.questionNumber, studentId);
+    return {
+      questionNumber: q.questionNumber,
+      status: q.status,
+      answerCells: q.answerCells.map(({ subLabel }) => ({ subLabel })),
+      studentStatus: answer ? 'SUBMITTED' : 'NOT_ANSWERED',
+    };
+  });
+  return res.json({ ok: true, questions: result });
+});
+
+// POST /api/student/answers（T012）
+router.post('/api/student/answers', requireStudentApi, (req, res) => {
+  const studentId = req.session.userId;
+  const { questionNumber, content } = req.body;
+
+  if (!questionNumber || !content || !Array.isArray(content.entries)) {
+    return res.status(400).json({ ok: false, error: '請提供 questionNumber 與 content' });
+  }
+
+  // 步驟順序：流水號 → 時間戳 → 開放檢查 → 格式驗證 → 儲存 → 入佇列
+  const serialNumber = serial.next();
+  const receivedAtHr = process.hrtime.bigint();
+  const receivedAt = Date.now();
+
+  const question = questionsStore.get(questionNumber);
+  if (!question) {
+    return res.status(404).json({ ok: false, error: '找不到指定題目' });
+  }
+
+  if (!questionsStore.isQuestionOpen(questionNumber)) {
+    return res.json({ ok: false, result: 'FINISHED' });
+  }
+
+  const validation = answerValidator.validate(content.entries);
+  if (!validation.ok) {
+    return res.json({ ok: false, result: 'INVALID', reason: validation.reason });
+  }
+
+  // 補入 subLabel
+  const entries = content.entries.map((entry, i) => ({
+    subLabel: (question.answerCells[i] || {}).subLabel || '',
+    text: entry.text,
+  }));
+
+  const student = studentsStore.get(studentId);
+  const answer = {
+    questionNumber,
+    studentId,
+    group: student ? student.group : null,
+    content: { entries },
+    receivedAt,
+    receivedAtHr,
+    serialNumber,
+    adjudicatedAt: null,
+    result: 'RECEIVED',
+    invalidReason: null,
+    isDuplicate: false,
+  };
+
+  answersStore.save(answer);
+  submitQueue.enqueue(answer);
+  setImmediate(() => submitQueue.processAll());
+
+  return res.json({ ok: true, result: 'RECEIVED' });
+});
+
 // 等待畫面（需已登入）
 router.get('/student/waiting', requireStudent, (req, res) => {
   return res.sendFile(path.join(__dirname, '../../public/student/waiting.html'));
+});
+
+// 題目選單頁（需已登入）
+router.get('/student/questions', requireStudent, (req, res) => {
+  return res.sendFile(path.join(__dirname, '../../public/student/questions.html'));
+});
+
+// 作答頁（需已登入）
+router.get('/student/answer', requireStudent, (req, res) => {
+  return res.sendFile(path.join(__dirname, '../../public/student/answer.html'));
 });
 
 module.exports = router;

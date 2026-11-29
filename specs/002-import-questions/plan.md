@@ -51,7 +51,7 @@
 
 | 原則 | 要求摘要 | 本功能做法 | 狀態 |
 |------|----------|------------|------|
-| 1. PlantUML 設計優先 (Design-First with PlantUML) | component / class / sequence 存於 `./diagrams/`，附 PNG；實作後驗證程式碼與圖表一致 | `diagrams/002-component.puml/.png`、`diagrams/002-class.puml/.png`、`diagrams/002-sequence.puml/.png` 均已建立並在實作後同步更新 | ✅ |
+| 1. PlantUML 設計優先 (Design-First with PlantUML) | component / class / sequence 存於 `./diagrams/`，附 PNG；實作後驗證程式碼與圖表一致 | `diagrams/002/002-component.puml/.png`、`diagrams/002/002-class.puml/.png`、`diagrams/002/002-sequence.puml/.png` 均已建立並在實作後同步更新 | ✅ |
 | 2. 輸入驗證與錯誤訊息 | 前後端均需驗證；失敗回傳繁體中文錯誤訊息；不洩漏系統內部資訊 | 後端：URL 格式正規式驗證、欄位存在性、狀態機非法轉換；前端：連結格式即時提示；錯誤訊息均為繁體中文 | ✅ |
 | 3. 機敏資料保護 | 金鑰等機敏資料只存環境變數；提供 `.env.example`；`.env` 加入 `.gitignore` | `GOOGLE_SERVICE_ACCOUNT_KEY_PATH`、`GOOGLE_DRIVE_FOLDER_ID` 從 `.env` 讀取；`credentials/` 加入 `.gitignore`；`.env.example` 已更新 | ✅ |
 | 4. 動態解析外部資料 | 不寫死儲存格位置；依文件內容動態判斷；格式不符時回傳清楚錯誤 | 以「題號」「作答」欄名動態定位；支援合併儲存格展開；格式錯誤回傳對應中文訊息 | ✅ |

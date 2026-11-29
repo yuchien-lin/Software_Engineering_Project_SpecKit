@@ -1,0 +1,36 @@
+@startuml 002-component
+title 匯入題目與題目開關 — 元件圖
+
+skinparam componentStyle rectangle
+
+package "前端 (Browser)" {
+  [console.html] as UI
+}
+
+package "後端 (Server)" {
+  [routes/questions.js] as QuestionAPI
+  [worksheetParser] as ParseService
+  [sheetsService\n(createDriveClient, createSheetsClient,\nwithRetry, listWorksheets)] as SheetsService
+  [config.js] as ConfigService
+  [accessControl.requireTeacher] as AuthMiddleware
+}
+
+storage "應用程式資料\n（記憶體 Map）" as DB {
+  [store/questions.js] as QuestionStore
+}
+
+cloud "Google Drive / Sheets API" as GSheets
+
+UI --> QuestionAPI : GET /api/teacher/worksheets\nPOST /api/teacher/import\nGET /api/teacher/questions\nPATCH .../open | .../finish
+
+QuestionAPI --> AuthMiddleware : requireTeacher
+QuestionAPI --> ConfigService : googleFolderId
+QuestionAPI --> SheetsService : listWorksheets(driveClient, folderId)
+QuestionAPI --> ParseService : parseWorksheet({spreadsheetId, sheetsClient})
+QuestionAPI --> QuestionStore : setWorksheet / getAll\nupdateStatus / hasOpenQuestion
+
+ParseService --> SheetsService : withRetry(sheetsClient.spreadsheets.values.get)\nwithRetry(sheetsClient.spreadsheets.get)（取 merges）
+SheetsService --> GSheets : Drive API / Sheets API
+ConfigService --> SheetsService : googleKeyPath
+
+@enduml

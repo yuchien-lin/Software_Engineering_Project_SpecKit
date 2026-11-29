@@ -1,0 +1,79 @@
+@startuml 001-component
+title 課堂搶答系統 — 登入驗證 組件圖
+
+skinparam componentStyle rectangle
+skinparam defaultFontName "Noto Sans TC"
+
+package "前端（瀏覽器）" {
+  [系統首頁\npublic/index.html] as HomePage
+  [教師登入頁面\npublic/teacher/login.html] as TeacherLoginPage
+  [學生登入頁面\npublic/student/login.html] as StudentLoginPage
+  [教師控制台\npublic/teacher/console.html] as TeacherConsole
+  [學生等待畫面\npublic/student/waiting.html] as StudentWaitingScreen
+}
+
+package "後端（Node.js + Express）" {
+  package "路由層" {
+    [routes/teacher.js\nPOST /api/teacher/login\nGET /teacher/console\nPOST /api/teacher/logout] as TRouter
+    [routes/student.js\nPOST /api/student/login\nGET /student/waiting\nGET /api/student/me] as SRouter
+  }
+  package "服務層" {
+    [inputValidator.js\nvalidateStudentId / validateGroup\nvalidateTeacherFields] as InputValidator
+    [teacherAuth.js\nverifyTeacher] as TeacherAuth
+    [studentAuth.js\nloginOrReconnect] as StudentAuth
+    [accessControl.js\nrequireTeacher / requireStudent\n（直接讀 req.session）] as AccessControl
+    [sessionManager.js\ncreateSession / destroySession\ndestroyByUserId] as SessionManager
+    [teacherLogout.js\nlogout] as TeacherLogout
+  }
+  [Socket.IO server\n（io.use 握手驗證 + session:expired 每 60 秒掃描）] as SocketIO
+}
+
+package "系統設定（環境變數）" {
+  [.env\nTEACHER_ACCOUNT / TEACHER_PASSWORD\nSESSION_SECRET] as TeacherCredConfig
+}
+
+package "資料儲存（伺服器記憶體）" {
+  [students.js\nMap<studentId, StudentRecord>] as StudentsStore
+  [sockets.js\nMap<studentId, socket>] as SocketsStore
+  [express-session MemoryStore\nSessionData（含 expiresAt）] as SessionStore
+}
+
+HomePage --> TeacherLoginPage : 點擊「教師登入」
+HomePage --> StudentLoginPage : 點擊「學生登入」
+
+TeacherLoginPage --> TRouter : POST /api/teacher/login
+TRouter --> InputValidator : validateTeacherFields
+TRouter --> TeacherAuth : verifyTeacher
+TRouter --> SessionManager : createSession（登入成功後）
+TeacherAuth --> TeacherCredConfig : 比對（HMAC-SHA256 + timingSafeEqual）
+
+StudentLoginPage --> SRouter : POST /api/student/login
+SRouter --> InputValidator : validateStudentId / validateGroup
+SRouter --> StudentAuth : loginOrReconnect
+StudentAuth --> StudentsStore : 查詢／建立 StudentRecord
+StudentAuth --> SessionManager : createSession / destroyByUserId
+StudentAuth --> SocketsStore : 取得舊 socket 發送 session:kicked
+
+SessionManager --> SessionStore : 儲存 SessionData（含 expiresAt）
+
+TeacherConsole --> TRouter : GET /teacher/console（含 Session Cookie）
+TRouter --> AccessControl : requireTeacher（中介層）
+AccessControl --> TeacherLoginPage : 未授權（redirect）/ Session 過期（redirect?expired=1）
+
+TeacherConsole --> TRouter : POST /api/teacher/logout
+TRouter --> TeacherLogout : logout
+TeacherLogout --> SessionManager : destroySession（不影響學生 Session）
+
+StudentWaitingScreen --> SRouter : GET /student/waiting（含 Session Cookie）
+SRouter --> AccessControl : requireStudent（中介層）
+StudentWaitingScreen --> SocketIO : Socket.IO 連線（io.use 握手驗證）
+SocketIO --> SocketsStore : 維護 studentId → socket
+SocketIO --> SessionStore : session:expired 掃描（每 60 秒）
+
+note right of StudentWaitingScreen
+  學生無登出功能
+  關閉分頁後 Session 保留至 4 小時到期
+  重新開啟按重新連線處理（FR-018）
+end note
+
+@enduml

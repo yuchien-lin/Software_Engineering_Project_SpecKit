@@ -36,5 +36,5 @@
 **PlantUML 圖表**：`.puml` 檔案已建立於 `diagrams/` 目錄（`001-component.puml`、`001-class.puml`、`001-sequence.puml`）。
 本機未找到 `plantuml.jar`，PNG 轉換需手動執行：
 ```
-java -jar plantuml.jar "./diagrams/001-*.puml"
+java -jar plantuml.jar "./diagrams/001/001-*.puml"
 ```

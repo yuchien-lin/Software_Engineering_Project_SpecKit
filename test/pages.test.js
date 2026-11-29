@@ -7,6 +7,8 @@ const http = require('http');
 process.env.TEACHER_ACCOUNT = 'TEST_ACCOUNT';
 process.env.TEACHER_PASSWORD = 'TEST_PASSWORD';
 process.env.SESSION_SECRET = 'TEST_SESSION_SECRET';
+process.env.GOOGLE_SERVICE_ACCOUNT_KEY_PATH = './credentials/fake.json';
+process.env.GOOGLE_DRIVE_FOLDER_ID = 'fake-folder-id';
 
 const { httpServer } = require('../src/server');
 
@@ -65,4 +67,72 @@ test('GET /teacher/console 無 Session → 302 導向 /teacher/login', async () 
   const { status } = await get('/teacher/console');
   // redirect（302）表示存取控制正常運作（無 Session 時 requireTeacher 重新導向）
   assert.strictEqual(status, 302);
+});
+
+// 輔助：發出帶 Cookie 的 GET 請求
+function getWithCookie(path, cookie) {
+  return new Promise((resolve, reject) => {
+    const opts = {
+      hostname: 'localhost',
+      port: httpServer.address().port,
+      path,
+      method: 'GET',
+      headers: cookie ? { Cookie: cookie } : {},
+    };
+    http.request(opts, (res) => {
+      res.resume();
+      res.on('end', () =>
+        resolve({ status: res.statusCode, contentType: res.headers['content-type'] || '' })
+      );
+    }).on('error', reject).end();
+  });
+}
+
+// 輔助：POST 學生登入並取得 Session Cookie
+function postStudentLogin(body) {
+  return new Promise((resolve, reject) => {
+    const payload = JSON.stringify(body);
+    const opts = {
+      hostname: 'localhost',
+      port: httpServer.address().port,
+      path: '/api/student/login',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },
+    };
+    const req = http.request(opts, (res) => {
+      res.resume();
+      res.on('end', () =>
+        resolve({ status: res.statusCode, cookie: (res.headers['set-cookie'] || [])[0] || '' })
+      );
+    });
+    req.on('error', reject);
+    req.write(payload);
+    req.end();
+  });
+}
+
+// --- T029: 學生頁面路由存取控制 ---
+
+test('GET /student/questions 無 Session → 302 導向 /student/login', async () => {
+  const { status } = await get('/student/questions');
+  assert.strictEqual(status, 302);
+});
+
+test('GET /student/questions 有學生 Session → 200 text/html', async () => {
+  const { cookie } = await postStudentLogin({ studentId: 'PGTEST01', group: 1 });
+  const { status, contentType } = await getWithCookie('/student/questions', cookie);
+  assert.strictEqual(status, 200);
+  assert.ok(contentType.includes('text/html'), `content-type 應含 text/html，實際：${contentType}`);
+});
+
+test('GET /student/answer 無 Session → 302 導向 /student/login', async () => {
+  const { status } = await get('/student/answer');
+  assert.strictEqual(status, 302);
+});
+
+test('GET /student/answer 有學生 Session → 200 text/html', async () => {
+  const { cookie } = await postStudentLogin({ studentId: 'PGTEST02', group: 2 });
+  const { status, contentType } = await getWithCookie('/student/answer', cookie);
+  assert.strictEqual(status, 200);
+  assert.ok(contentType.includes('text/html'), `content-type 應含 text/html，實際：${contentType}`);
 });

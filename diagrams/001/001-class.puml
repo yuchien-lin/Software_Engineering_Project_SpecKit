@@ -1,0 +1,104 @@
+@startuml 001-class
+title 課堂搶答系統 — 登入驗證 類別圖
+
+skinparam defaultFontName "Noto Sans TC"
+skinparam classAttributeIconSize 0
+
+class TeacherCredConfig <<環境變數>> {
+  +TEACHER_ACCOUNT: string（環境變數）
+  +TEACHER_PASSWORD: string（環境變數，不儲存於應用程式）
+  +SESSION_SECRET: string（環境變數）
+}
+
+class StudentRecord {
+  +studentId: string（不可空白，長度上限 10）
+  +group: number（正整數，登入後不可變更）
+  +connectionStatus: enum('waiting', 'answering', 'offline')
+  ' answering 目前尚未實作，由後續子功能處理
+  +firstLoginAt: Date
+}
+
+class SessionData {
+  +sessionId: string（由 express-session 產生，HttpOnly Cookie）
+  +userId: string（教師帳號 或 學生學號）
+  +role: enum('teacher', 'student')
+  +expiresAt: Date（建立後 4 小時）
+}
+
+note "作答紀錄由 003 的 Answer 定義" as AnswerRecordNote
+
+class inputValidator {
+  +validateStudentId(val): \{ok, error\}
+  +validateGroup(val): \{ok, error\}
+  +validateTeacherFields(account, password): \{ok, error\}
+}
+
+class teacherAuth {
+  +verifyTeacher(account, password): boolean
+}
+
+class studentAuth {
+  +loginOrReconnect(studentId, group, sessionStore, req): \{ok, studentId, group, reconnected, error, registeredGroup\}
+}
+
+class sessionManager {
+  +createSession(req, userId, role): void
+  +destroySession(req): Promise
+  +destroyByUserId(sessionStore, userId): Promise
+}
+
+class accessControl {
+  +requireTeacher(req, res, next): void
+  ' 直接讀 req.session（不呼叫 sessionManager）
+  +requireStudent(req, res, next): void
+}
+
+class teacherLogout {
+  +logout(req, res): void
+}
+
+class "routes/teacher.js" as TRouter {
+  +GET /teacher/login
+  +GET /teacher/console
+  +POST /api/teacher/login
+  +POST /api/teacher/logout
+}
+
+class "routes/student.js" as SRouter {
+  +GET /student/login
+  +GET /student/waiting
+  +POST /api/student/login
+  +GET /api/student/me
+}
+
+class students <<store: Map>> {
+  ' key: studentId (string)
+  ' value: StudentRecord
+}
+
+class sockets <<store: Map>> {
+  ' key: studentId (string)
+  ' value: socket
+}
+
+note "學生無登出功能\n關閉分頁後 Session 保留至 4 小時到期\n重新開啟按重新連線處理（FR-018）" as StudentLogoutNote
+StudentRecord .. StudentLogoutNote
+StudentRecord .. AnswerRecordNote
+
+TRouter --> inputValidator : validateTeacherFields
+TRouter --> teacherAuth : verifyTeacher
+TRouter --> sessionManager : createSession（登入成功後）
+TRouter --> teacherLogout : logout（登出路由）
+TRouter --> accessControl : requireTeacher（中介層）
+SRouter --> inputValidator : validateStudentId / validateGroup
+SRouter --> studentAuth : loginOrReconnect
+SRouter --> accessControl : requireStudent（中介層）
+teacherAuth --> TeacherCredConfig : 比對（HMAC-SHA256 + timingSafeEqual）
+studentAuth --> students : 查詢／建立 StudentRecord
+studentAuth --> sessionManager : createSession / destroyByUserId
+studentAuth --> sockets : 取得舊 socket 發送 session:kicked
+teacherLogout --> sessionManager : destroySession（僅教師自身）
+inputValidator --> TRouter : 格式驗證結果
+inputValidator --> SRouter : 格式驗證結果
+
+@enduml

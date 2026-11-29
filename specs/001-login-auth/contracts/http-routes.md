@@ -1,6 +1,6 @@
 # HTTP 路由合約
 
-**藍圖來源**: diagrams/001-sequence.puml、diagrams/001-component.puml
+**藍圖來源**: diagrams/001/001-sequence.puml、diagrams/001/001-component.puml
 
 ---
 

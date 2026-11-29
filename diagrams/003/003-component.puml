@@ -1,0 +1,89 @@
+@startuml 003-component
+title 搶答送出與判定 — 元件圖
+
+skinparam componentStyle rectangle
+skinparam defaultFontName "Noto Sans TC"
+
+package "前端（瀏覽器）" {
+  [waiting.html] as StudentWaiting
+  [questions.html] as QuestionMenu
+  [answer.html] as AnswerPage
+}
+
+package "後端（應用程式伺服器）" {
+  [requireStudentApi\n（accessControl.js，003 新增）\nSession 驗證失敗回傳 JSON 錯誤] as RequireStudent
+  [GET /api/student/questions\n(routes/student.js)] as QuestionStatusAPI
+  [POST /api/student/answers\n(routes/student.js)] as SubmitAPI
+  [services/answerValidator.js\n(validate)] as AnswerValidator
+  [store/serial.js\n(next, reset)] as SerialGenerator
+  [store/submitQueue.js\n(enqueue, dequeueAll, getPendingCount, processAll)] as QueueProcessor
+  [store/ranking.js\n(getProvisionalFirst, updateProvisionalRanking\nfinalizeRanking, getFinalFirst)] as RankingModule
+  [PATCH .../open\n（questions.js，003 修改：新增推送邏輯）] as OpenRoute
+  [PATCH .../finish\n（questions.js，003 修改：推送 + processAll + finalizeRanking）] as FinishRoute
+  [Socket.IO io\n(server.js, req.app.get('io'))] as SocketPush
+}
+
+storage "應用程式資料" as AppData {
+  [store/questions.js\n(getAll, get, isQuestionOpen, updateStatus)] as QuestionStore
+  [store/answers.js\n(save, findFirst, getRanking, getAllByQuestion)] as AnswerStore
+}
+
+' 前端導向（各頁面直接監聽 Socket.IO 事件）
+StudentWaiting --> QuestionStatusAPI : 頁面載入時查詢（已有題目開放/截止就跳轉選單）
+StudentWaiting --> QuestionMenu : 收到 question:open → 自動跳轉
+
+QuestionMenu --> QuestionStatusAPI : 進入或重整時全量查詢
+QuestionStatusAPI --> QuestionStore : getAll()
+QuestionStatusAPI --> AnswerStore : findFirst()（逐題取 studentStatus）
+note right of QuestionStatusAPI
+  回傳 { ok, questions: [{
+    questionNumber, status,
+    answerCells: [{ subLabel }],
+    studentStatus: 'SUBMITTED' | 'NOT_ANSWERED'
+  }] }
+end note
+QuestionMenu --> AnswerPage : 點擊「可作答」按鈕
+
+AnswerPage --> QuestionStatusAPI : 進入時查詢該題狀態
+AnswerPage --> SubmitAPI : 送出答案（session, questionNumber, content）
+
+' 後端收件（順序：requireStudentApi → 檢查欄位 → serial.next() → get → isOpen → validate → save → enqueue）
+SubmitAPI --> RequireStudent : requireStudentApi 驗證 Session
+SubmitAPI --> SerialGenerator : next()（原子操作，取全域唯一 serialNumber）
+SubmitAPI --> AnswerValidator : validate(entries)
+SubmitAPI --> QuestionStore : get(questionNumber)（找不到 → 404）\nisQuestionOpen()（否則 FINISHED）
+SubmitAPI --> AnswerStore : save(answer)（含 receivedAt + serialNumber）
+SubmitAPI --> QueueProcessor : enqueue(answer)
+note right of SubmitAPI
+  格式不符（空白或超過 300 字元）：
+  直接回覆 INVALID，不存入 AnswerStore，不入佇列
+end note
+
+' 後端背景處理
+QueueProcessor --> AnswerStore : 標記 isDuplicate、設定 adjudicatedAt
+QueueProcessor --> RankingModule : updateProvisionalRanking()（空函式）
+
+RankingModule --> AnswerStore : getRanking()
+
+' 開關題推送（questions.js 透過 req.app.get('io')）
+OpenRoute --> QuestionStore : updateStatus(questionNumber, 'OPEN')
+OpenRoute --> SocketPush : req.app.get('io').emit('question:open', ...)
+FinishRoute --> QuestionStore : updateStatus(questionNumber, 'FINISHED')
+FinishRoute --> SocketPush : req.app.get('io').emit('question:finish', ...)
+FinishRoute --> QueueProcessor : processAll()
+FinishRoute --> RankingModule : finalizeRanking()
+SocketPush --> StudentWaiting : 廣播 question:open
+SocketPush --> QuestionMenu : 廣播 question:open / question:finish
+SocketPush --> AnswerPage : 廣播 question:finish
+
+note right of SerialGenerator
+  全域唯一遞增整數（number）
+  必須為原子操作，確保並發時無重複
+end note
+
+note right of QueueProcessor
+  adjudicatedAt = receivedAtHr + 0n（本子功能延遲固定為 0）
+  同 studentId + questionNumber 重複只採 serialNumber 最小的第一筆
+end note
+
+@enduml
