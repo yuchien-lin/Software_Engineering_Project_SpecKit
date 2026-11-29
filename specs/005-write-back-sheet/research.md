@@ -49,7 +49,7 @@ function enqueue(task) {
 **理由**：
 - `RAW` 不解析公式，直接寫入文字，符合答案為純文字的場景
 - 一次送出所有 CellWriteEntry，原子性（全成功或全失敗）
-- `data` 為 `[{range, values: [[text]]}]` 陣列
+- `data` 為 `[{range, values: [[text]]}]` 陣列；`buildPayload` 負責組出寫入文字：該題 `answerCells` 的第一個元素（索引 0）寫入「【學號_組別】：答案」，其餘元素只寫答案文字；group 為空時格式為「【學號】：答案」
 
 ```js
 sheetsWriteClient.spreadsheets.values.batchUpdate({

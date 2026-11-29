@@ -97,6 +97,7 @@ Cookie: <teacher session cookie>
 3. `WriteBackQueue.enqueue(task)` — 若有進行中的寫入，本次請求等待
 4. `getPublished()` 為空 → 回 400（並通知佇列換下一個，finally）
 5. `writeBackService.buildPayload(publishedQns)` 組裝寫入資料
+   - 寫入格式：第一個作答格為「【學號_組別】：答案」，其餘小題作答格只寫答案文字；group 為空時格式為「【學號】：答案」
    - 若所有題目都沒有第一名（entries 為空）→ 不建立 sheetsWriteClient，直接回 200 `{ok:true, writtenCount:0}`（並通知佇列換下一個，finally）
 6. `createSheetsWriteClient(keyPath)` 建立讀寫 client
 7. `writeBackService.execute(spreadsheetId, entries, sheetsWriteClient)` — 批次寫入

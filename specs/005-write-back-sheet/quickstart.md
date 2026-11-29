@@ -46,8 +46,8 @@ node --test test/worksheetParser.test.js
 
 | 場景 | 預期行為 |
 |------|----------|
-| 單題答案 | `buildPayload` 產生一筆資料，range 為正確 A1 標記 |
-| 題組答案（兩小題）| 依 `subLabel` 對應，產生兩筆資料 |
+| 單題答案 | `buildPayload` 產生一筆資料，range 為正確 A1 標記，values 為 `[['【學號_組別】：答案']]` |
+| 題組答案（兩小題）| 依 `subLabel` 對應，產生兩筆資料；第一筆 values 為 `[['【學號_組別】：答案甲']]`，第二筆為 `[['答案乙']]` |
 | 無第一名的題目 | 不產生資料（skip） |
 | `toCellNotation(0, 0)` | `'A1'` |
 | `toCellNotation(0, 25)` | `'Z1'` |
@@ -101,7 +101,7 @@ node --test test/worksheetParser.test.js
 9. 按「寫回 Google Sheet」
 10. 確認回應狀態訊息顯示「完成，已寫入 N 題」
 11. 開啟 Google Sheet，確認：
-    - 佔位符所在格已被第一名答案取代
+    - 佔位符所在格已被「【學號_組別】：答案」格式的內容取代（題組第一格含前綴，其餘小題格只有答案文字）
     - 無第一名的題目，對應格子維持原樣（佔位符不被清除）
 
 ### 測試二：表頭模式（確認回歸）
